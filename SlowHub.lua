@@ -785,7 +785,7 @@ end))
 
 ---------------------------------------------------------------- no textures
 local saved = setmetatable({}, { __mode = "k" })
-local noTexturesConnection
+local texturesRemoved = false
 
 local function stripInstance(object)
 	if saved[object] then
@@ -813,9 +813,10 @@ end
 local savedLighting
 local function setNoTextures(on)
 	if on then
-		if noTexturesConnection then
+		if texturesRemoved then
 			return
 		end
+		texturesRemoved = true
 		savedLighting = { GlobalShadows = Lighting.GlobalShadows }
 		Lighting.GlobalShadows = false
 		for _, effect in ipairs(Lighting:GetChildren()) do
@@ -827,27 +828,33 @@ local function setNoTextures(on)
 		pcall(function()
 			settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
 		end)
+		-- one pass over what is loaded right now; new maps are left alone
 		local all = workspace:GetDescendants()
 		for i, object in ipairs(all) do
+			if not texturesRemoved then
+				break
+			end
 			pcall(stripInstance, object)
-			if i % 3000 == 0 then
+			if i % 400 == 0 then
 				task.wait()
 			end
 		end
-		noTexturesConnection = workspace.DescendantAdded:Connect(function(object)
-			pcall(stripInstance, object)
-		end)
 	else
-		if noTexturesConnection then
-			noTexturesConnection:Disconnect()
-			noTexturesConnection = nil
+		if not texturesRemoved then
+			return
 		end
+		texturesRemoved = false
+		local i = 0
 		for object, props in pairs(saved) do
 			pcall(function()
 				for prop, value in pairs(props) do
 					object[prop] = value
 				end
 			end)
+			i += 1
+			if i % 400 == 0 and alive then
+				task.wait()
+			end
 		end
 		saved = setmetatable({}, { __mode = "k" })
 		if savedLighting then
