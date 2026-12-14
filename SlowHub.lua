@@ -180,92 +180,10 @@ local DESTINATIONS = {
 		{ "Wild DIO spot (Route 10 C)", "route10", 27, 8, "down" },
 		{ "Sabaody Shop", "shop_sabaody", 1, 5, "up" },
 	} },
-	{ Group = "Zones: Beast Forest", List = {
-		{ "Beast Forest - Zone A (Inosuke 24%, Hisoka 18%, Sanemi 18%)", "mata_norte", 25, 26, "down" },
-		{ "Beast Forest - Zone A (Inosuke 28%, Iruka 20%, Hisoka 18%)", "mata_sul", 29, 25, "down" },
-		{ "Beast Forest - Zone B (Tsuyu 40%, Zenitsu 30%, Noelle 25%)", "mata_sul", 13, 17, "down" },
-		{ "Beast Forest - Zone C (Kanao Respiração da Flor 35%, Inosuke Instinto Selvagem 35%, Maki Zenin 20%)", "mata_norte", 15, 8, "down" },
-		{ "Beast Forest Lookout - Zone A (Iruka 30%, Reze 20%, Mereoleona 18%)", "mata_mirante", 6, 12, "down" },
-	} },
-	{ Group = "Zones: Gyojin", List = {
-		{ "Sea Forest - Zone A (Tsuyu 40%, Noelle 35%, Kisame 25%)", "mar_floresta", 16, 26, "down" },
-		{ "Undersea Route - Zone A (Tsuyu 40%, Noelle 35%, Kisame 25%)", "undersea", 18, 15, "down" },
-	} },
-	{ Group = "Zones: Hosu", List = {
-		{ "Hosu - Zone A (Shigaraki 30%, Reze 25%, Kirishima 15%)", "hosu", 37, 16, "down" },
-		{ "Route 09 - Zone A (Kiba 30%, Noelle 25%, Zabuza 20%)", "route09", 17, 36, "down" },
-		{ "Route 09 - Zone B (Noelle 25%, Zabuza 20%, Kisame 20%)", "route09", 17, 21, "down" },
-		{ "Route 09 - Zone C (Rukia 25%, Kisame 20%, Zabuza 20%)", "route09", 7, 5, "down" },
-	} },
-	{ Group = "Zones: Hueco Mundo", List = {
-		{ "Dune Sea - Zone A (Ulquiorra 20%, Dio Brando 18%, Hidan 16%)", "hm_dunas", 7, 18, "down" },
-		{ "Forest of Menos - Zone A (Ulquiorra 18%, Kimimaro 18%, Hidan 18%)", "menos_1", 21, 19, "down" },
-		{ "Las Noches - Zone A (Ulquiorra 24%, Dio Brando 18%, Hidan 16%)", "ln_ceu_falso", 34, 29, "down" },
-		{ "Quartz Grove - Zone A (Ulquiorra 20%, Dio Brando 18%, Hidan 16%)", "hm_quartzo", 8, 17, "down" },
-		{ "White Desert - Zone A (Ulquiorra 20%, Dio Brando 18%, Hidan 16%)", "deserto_branco", 37, 31, "down" },
-		{ "Wind Canyon - Zone A (Ulquiorra 19%, Dio Brando 17%, Hidan 15%)", "hm_canion", 15, 23, "down" },
-	} },
-	{ Group = "Zones: Karakura Town", List = {
-		{ "Karakura Town - Zone A (Rukia 21%, Chad 21%, Kirishima 17%)", "karakura", 24, 25, "down" },
-		{ "Karakura Town - Zone N (Megumi Fushiguro 25%, Ulquiorra 20%, Hidan 18%)", "karakura_noite", 24, 25, "down" },
-		{ "Route 10 - Zone A (Rukia 35%, Reiner Braun 35%, Chad 20%)", "route10", 7, 28, "down" },
-		{ "Route 10 - Zone B (Arthur Boyle 30%, Zabuza 25%, Reiner Braun 25%)", "route10", 20, 18, "down" },
-		{ "Route 10 - Zone C (Dio Brando 50%, Rukia 45%, Ulquiorra Resurrección: Murciélago 5%)", "route10", 29, 7, "down" },
-	} },
-	{ Group = "Zones: Kota's Cave", List = {
-		{ "Kota's Cave - Zone A (Hidan Ritual Jashin 28%, Ulquiorra 24%, Gyomei 18%)", "gruta_1f", 17, 10, "down" },
-		{ "Kota's Cave B1F - Zone A (Gyomei 30%, Hidan Ritual Jashin 22%, Ulquiorra Resurrección: Murciélago 15%)", "gruta_b1f", 14, 12, "down" },
-	} },
-	{ Group = "Zones: Land of Waves", List = {
-		{ "Wave Coast - Zone A (Tsuyu 52%, Kisame 45%, Noelle 3%)", "costa_ondas", 25, 18, "down" },
-		{ "Wave Road - Zone A (Nami 30%, Usopp 30%, Kiba 25%)", "estrada_ondas", 9, 18, "down" },
-	} },
-	{ Group = "Zones: Mt. Tsukimi", List = {
-		{ "Lunar Crater - Zone A (Ulquiorra 40%, Hidan 30%, Orihime 15%)", "tsukimi_cratera", 9, 5, "down" },
-		{ "Route 04 - Zone A (Nami 40%, Rock Lee 35%, Nezuko 15%)", "route04", 20, 12, "down" },
-	} },
-	{ Group = "Zones: Musutafu Outskirts", List = {
-		{ "Dagoba Beach - Zone A (Chad 45%, Usopp 30%, Noelle 15%)", "dagoba", 17, 6, "down" },
-		{ "Route 06 - Zone A (Tsuyu 45%, Noelle 40%, Sanji 15%)", "route06", 13, 20, "down" },
-		{ "Route 07 - Zone A (Reze 45%, Mereoleona 39%, Rock Lee Sem Pesos 8%)", "route07", 12, 21, "down" },
-		{ "Route 08 - Zone A (Iruka 30%, Reze 20%, Mereoleona 18%)", "route08", 19, 21, "down" },
-		{ "Route 08 - Zone B (Tsuyu 45%, Noelle 40%, Zenitsu 15%)", "route08", 19, 38, "down" },
-	} },
-	{ Group = "Zones: Other", List = {
-		{ "Fake Karakura - Zone A (Rukia 21%, Chad 21%, Kirishima 17%)", "karakura_falsa", 24, 25, "down" },
-	} },
-	{ Group = "Zones: Rukongai", List = {
-		{ "Rukongai - Zone A (Kiba 21%, Lobo de Terra 19%, Inosuke 15%)", "rukongai", 15, 32, "down" },
-	} },
-	{ Group = "Zones: Sabaody Archipelago", List = {
-		{ "East Mangrove - Zone A (Buggy 25%, Nami 25%, Usopp 20%)", "sab_mangue", 17, 13, "down" },
-		{ "Route 05 - Zone A (Yamcha 35%, Nami 35%, Gaara 15%)", "route05", 17, 15, "down" },
-	} },
-	{ Group = "Zones: Seireitei", List = {
-		{ "Squad 4 Garden - Zone A (Uta 29%, Anya 29%, Zenitsu 19%)", "jardim_4div", 17, 24, "down" },
-		{ "Squad 4 Garden - Zone R (Uta 27%, Anya 27%, Zenitsu 18%)", "jardim_4div", 32, 7, "down" },
-	} },
-	{ Group = "Zones: U.S.J.", List = {
-		{ "Fire Zone - Zone A (Bakugo 47%, Mereoleona 38%, Genos 9%)", "usj_incendio", 12, 11, "down" },
-		{ "Flood Zone - Zone A (Tsuyu 45%, Kisame 45%, Noelle Valkyrie Dress 10%)", "usj_inundacao", 16, 2, "down" },
-		{ "Landslide Zone - Zone A (Shigaraki 55%, Gaara 35%, Kabuto Sábio 10%)", "usj_deslizamento", 10, 8, "down" },
-		{ "Mountain Zone - Zone A (Greed 50%, Kiba 40%, Kimimaro Selo Amaldiçoado 10%)", "usj_montanha", 12, 8, "down" },
-		{ "Ruins Zone - Zone A (Shigaraki 45%, Greed 35%, Killua 10%)", "usj_ruinas", 12, 9, "down" },
-		{ "Storm Zone - Zone A (Zenitsu 55%, Chad 35%, Killua 10%)", "usj_tempestade", 12, 11, "down" },
-	} },
-	{ Group = "Zones: Wisteria", List = {
-		{ "Route 01 - Zone A (Rock Lee 50%, Yamcha 50%)", "route01", 7, 17, "down" },
-		{ "Route 02 - Zone A (Rock Lee 45%, Yamcha 45%, Usopp 5%)", "route02n", 5, 6, "down" },
-		{ "Route 02 - Zone A (Rock Lee 45%, Yamcha 45%, Usopp 5%)", "route02s", 14, 12, "down" },
-		{ "Route 03 - Zone A (Yamcha 60%, Nami 30%, Nezuko 10%)", "route03", 21, 9, "down" },
-		{ "Sacred Lake - Zone A (Tsuyu 40%, Kisame 30%, Noelle 27%)", "r02_lago", 15, 16, "down" },
-		{ "Wisteria Forest - Zone A (Koby 42%, Usopp 42%, Koby 5%)", "route02", 20, 30, "down" },
-		{ "Witches' Forest - Zone A (Noelle 31%, Anya 23%, Uta 18%)", "bosque_bruxas", 9, 14, "down" },
-	} },
 	{ Group = "Wild: Wisteria", List = {
 		{ "Route 01", "route01", 9, 1, "down" },
-		{ "Route 02 #1", "route02n", 9, 1, "down" },
-		{ "Route 02 #2", "route02s", 10, 28, "up" },
+		{ "Route 02 North", "route02n", 9, 1, "down" },
+		{ "Route 02 South", "route02s", 10, 28, "up" },
 		{ "Route 03", "route03", 3, 10, "right" },
 		{ "Sacred Lake", "r02_lago", 26, 14, "left" },
 		{ "Wisteria Forest", "route02", 37, 1, "down" },
@@ -298,8 +216,8 @@ local DESTINATIONS = {
 		{ "Kota's Cave B1F", "gruta_b1f", 5, 3, "down" },
 	} },
 	{ Group = "Wild: Beast Forest", List = {
-		{ "Beast Forest #1", "mata_norte", 28, 1, "down" },
-		{ "Beast Forest #2", "mata_sul", 54, 14, "left" },
+		{ "Beast Forest (Norte)", "mata_norte", 28, 1, "down" },
+		{ "Beast Forest (Sul)", "mata_sul", 54, 14, "left" },
 		{ "Beast Forest Lookout", "mata_mirante", 11, 14, "up" },
 	} },
 	{ Group = "Wild: Mt. Tsukimi", List = {
@@ -322,15 +240,15 @@ local DESTINATIONS = {
 		{ "Rukongai", "rukongai", 12, 16, "down" },
 	} },
 	{ Group = "Wild: Karakura Town", List = {
-		{ "Karakura Town #1", "karakura", 13, 8, "down" },
-		{ "Karakura Town #2", "karakura_noite", 40, 10, "down" },
+		{ "Karakura Town (Noite)", "karakura_noite", 40, 10, "down" },
+		{ "Karakura Town (karakura)", "karakura", 13, 8, "down" },
 		{ "Route 10", "route10", 46, 22, "left" },
 	} },
 	{ Group = "Wild: Hueco Mundo", List = {
 		{ "Dune Sea", "hm_dunas", 54, 13, "left" },
 		{ "Forest Depths", "menos_fundo", 13, 18, "down" },
-		{ "Forest of Menos #1", "menos_1", 34, 32, "up" },
-		{ "Forest of Menos #2", "menos_2", 21, 30, "down" },
+		{ "Forest of Menos (1)", "menos_1", 34, 32, "up" },
+		{ "Forest of Menos (2)", "menos_2", 21, 30, "down" },
 		{ "Las Noches", "ln_ceu_falso", 26, 42, "up" },
 		{ "Quartz Grove", "hm_quartzo", 38, 21, "left" },
 		{ "White Desert", "deserto_branco", 9, 1, "down" },
@@ -344,7 +262,7 @@ local DESTINATIONS = {
 		{ "Akari Hamlet", "akari", 5, 8, "down" },
 		{ "Cairo Street", "dio_rua", 12, 7, "down" },
 		{ "Coral Hill", "gyo_coral", 4, 9, "down" },
-		{ "Fish-Man District", "gyo_distrito", 13, 24, "down" },
+		{ "Fish-Man District (Distrito)", "gyo_distrito", 13, 24, "down" },
 		{ "Fish-Man Island", "gyojin", 5, 8, "down" },
 		{ "Gate of Las Noches", "hm_portao", 14, 6, "down" },
 		{ "Great Bridge", "ponte_ondas", 1, 5, "right" },
@@ -357,14 +275,14 @@ local DESTINATIONS = {
 		{ "Lawless Area", "sab_semlei", 5, 11, "down" },
 		{ "Monument Terrace", "monumento", 13, 14, "up" },
 		{ "Mt. Natagumo", "natagumo", 18, 48, "up" },
-		{ "Mt. Tsukimi 1F #1", "tsukimi_1f", 3, 23, "up" },
-		{ "Mt. Tsukimi 1F #2", "tsukimi_sala", 4, 6, "up" },
+		{ "Mt. Tsukimi 1F (1F)", "tsukimi_1f", 3, 23, "up" },
+		{ "Mt. Tsukimi 1F (Sala)", "tsukimi_sala", 4, 6, "up" },
 		{ "Mt. Tsukimi B1F", "tsukimi_b1f", 3, 4, "down" },
 		{ "Mt. Tsukimi B2F", "tsukimi_b2f", 21, 2, "down" },
 		{ "Musutafu", "musutafu", 35, 17, "down" },
-		{ "Obstacle Race #1", "cor_minas", 4, 54, "up" },
-		{ "Obstacle Race #2", "cor_queda", 22, 1, "down" },
-		{ "Obstacle Race #3", "cor_robos", 22, 1, "down" },
+		{ "Obstacle Race (Minas)", "cor_minas", 4, 54, "up" },
+		{ "Obstacle Race (Queda)", "cor_queda", 22, 1, "down" },
+		{ "Obstacle Race (Robos)", "cor_robos", 22, 1, "down" },
 		{ "Repentance Bridge", "ponte_renji", 6, 28, "up" },
 		{ "Route 11", "route11", 21, 20, "down" },
 		{ "Ruins of Negal", "hm_negal", 15, 30, "up" },
@@ -372,215 +290,300 @@ local DESTINATIONS = {
 		{ "Sabaody Park", "sab_parque", 11, 6, "down" },
 		{ "Sabaody Shipyards", "sab_estaleiro", 8, 15, "down" },
 		{ "Seireitei", "seireitei", 40, 45, "down" },
-		{ "Sokyoku Hill #1", "sokyoku", 15, 24, "up" },
-		{ "Sokyoku Hill #2", "sokyoku_subida", 11, 1, "down" },
+		{ "Sokyoku Hill (Subida)", "sokyoku_subida", 11, 1, "down" },
+		{ "Sokyoku Hill (sokyoku)", "sokyoku", 15, 24, "up" },
 		{ "Sunken Springs - Hidden Valley", "nas_vale", 9, 3, "down" },
 		{ "Tower Courtyard", "torre_patio", 23, 8, "down" },
 		{ "Tres Cifras", "ln_tres_cifras", 13, 12, "down" },
 		{ "U.A. High School", "ua", 1, 26, "down" },
-		{ "U.A. Stadium #1", "estadio_arena", 1, 17, "up" },
-		{ "U.A. Stadium #2", "estadio_fora", 13, 14, "up" },
+		{ "U.A. Stadium (Arena)", "estadio_arena", 1, 17, "up" },
+		{ "U.A. Stadium (Fora)", "estadio_fora", 13, 14, "up" },
 		{ "U.S.J.", "usj_fora", 11, 5, "down" },
 		{ "U.S.J. Central Plaza", "usj_praca", 16, 13, "up" },
 		{ "Vizard Training Ground", "vz_subsolo", 12, 2, "down" },
 		{ "Wave Village", "vila_ondas", 7, 7, "down" },
-		{ "Wild Cats' Lodge", "mata_alojamento", 15, 20, "up" },
+		{ "Wild Cats' Lodge (Alojamento)", "mata_alojamento", 15, 20, "up" },
 		{ "Wisteria Village", "glicinias", 15, 28, "up" },
 		{ "rota1", "rota1", 10, 35, "up" },
 		{ "vila", "vila", 12, 0, "down" },
 	} },
 	{ Group = "Buildings", List = {
-		{ "Anchor Forge (Sabaody Shipyards)", "sab_int_pedra", 3, 6, "up" },
-		{ "Arcade (Musutafu)", "musu_fliperama", 5, 8, "up" },
-		{ "Ashido's Hut (Forest of Menos)", "hmn_cabana", 5, 7, "up" },
-		{ "Auction House (Lawless Area)", "sab_leilao", 9, 13, "up" },
+		{ "Anchor Forge - Sabaody Shipyards", "sab_int_pedra", 3, 6, "up" },
+		{ "Arcade - Musutafu", "musu_fliperama", 5, 8, "up" },
+		{ "Ashido's Hut - Forest of Menos (2)", "hmn_cabana", 5, 7, "up" },
+		{ "Auction House - Lawless Area", "sab_leilao", 9, 13, "up" },
 		{ "Blade Corridor", "esc_laminas", 16, 4, "left" },
-		{ "Bubble House (Sabaody Archipelago)", "sab_int_rosa", 3, 6, "up" },
-		{ "Bubble Sanctum #1", "bol_abismo", 9, 11, "up" },
-		{ "Bubble Sanctum #2", "bol_arena", 6, 9, "up" },
-		{ "Bubble Sanctum #3", "bol_atrio", 2, 3, "down" },
-		{ "Bubble Sanctum #4", "bol_canal", 9, 10, "up" },
-		{ "Bubble Sanctum #5", "bol_coracao", 7, 10, "up" },
-		{ "Bubble Sanctum #6", "bol_ouricos", 8, 11, "up" },
-		{ "Bubble Sanctum (Sea Forest)", "bol_vestibulo", 7, 9, "up" },
-		{ "Butterfly Mansion Gym (Wisteria Village)", "ginasio_borboleta", 7, 22, "up" },
-		{ "Candy Factory (Coral Hill)", "gyo_fabrica", 5, 8, "up" },
+		{ "Bubble House - Sabaody Archipelago", "sab_int_rosa", 3, 6, "up" },
+		{ "Bubble Sanctum (Abismo)", "bol_abismo", 9, 11, "up" },
+		{ "Bubble Sanctum (Arena)", "bol_arena", 6, 9, "up" },
+		{ "Bubble Sanctum (Atrio)", "bol_atrio", 2, 3, "down" },
+		{ "Bubble Sanctum (Canal)", "bol_canal", 9, 10, "up" },
+		{ "Bubble Sanctum (Coracao)", "bol_coracao", 7, 10, "up" },
+		{ "Bubble Sanctum (Ouricos)", "bol_ouricos", 8, 11, "up" },
+		{ "Bubble Sanctum (Vestibulo) - Sea Forest", "bol_vestibulo", 7, 9, "up" },
+		{ "Butterfly Mansion Gym - Wisteria Village", "ginasio_borboleta", 7, 22, "up" },
+		{ "Candy Factory - Coral Hill", "gyo_fabrica", 5, 8, "up" },
 		{ "Cannon Cellar", "kukaku_porao", 1, 2, "down" },
-		{ "Cartographer's House (Konoha)", "k_cartografo", 3, 6, "up" },
-		{ "Cave of Marks (Route 03)", "gruta", 5, 7, "up" },
-		{ "Center (Fish-Man Island)", "center_gyojin", 6, 8, "up" },
-		{ "Center (Hosu)", "center_hosu", 6, 8, "up" },
-		{ "Center (Konoha)", "center_konoha", 6, 8, "up" },
-		{ "Center (Musutafu)", "center_musu", 6, 8, "up" },
-		{ "Center (Sabaody Archipelago)", "center_sabaody", 6, 8, "up" },
-		{ "Center (Wave Village)", "center_ondas", 6, 8, "up" },
-		{ "Center (Wisteria Village)", "center_glicinias", 6, 8, "up" },
-		{ "Cirucci's Hall (Tres Cifras)", "ln_arena_cirucci", 7, 12, "up" },
+		{ "Cartographer's House - Konoha", "k_cartografo", 3, 6, "up" },
+		{ "Cave of Marks - Route 03", "gruta", 5, 7, "up" },
+		{ "Center (Glicinias) - Wisteria Village", "center_glicinias", 6, 8, "up" },
+		{ "Center (Gyojin) - Fish-Man Island", "center_gyojin", 6, 8, "up" },
+		{ "Center (Hosu) - Hosu", "center_hosu", 6, 8, "up" },
+		{ "Center (Konoha) - Konoha", "center_konoha", 6, 8, "up" },
+		{ "Center (Musu) - Musutafu", "center_musu", 6, 8, "up" },
+		{ "Center (Ondas) - Wave Village", "center_ondas", 6, 8, "up" },
+		{ "Center (Sabaody) - Sabaody Archipelago", "center_sabaody", 6, 8, "up" },
+		{ "Cirucci's Hall - Tres Cifras", "ln_arena_cirucci", 7, 12, "up" },
 		{ "Class 1-A", "ua_1a", 6, 9, "up" },
-		{ "Clinic (Lawless Area)", "sab_int_lilas", 3, 6, "up" },
+		{ "Clinic - Lawless Area", "sab_int_lilas", 3, 6, "up" },
 		{ "Crafting Room", "sala_crafting", 10, 5, "left" },
-		{ "DIO's Mansion (Cairo Street)", "dio_hall", 7, 10, "up" },
+		{ "DIO's Mansion - Cairo Street", "dio_hall", 7, 10, "up" },
 		{ "Dangai", "dangai", 5, 57, "up" },
-		{ "Dark Room (Las Noches)", "ln_escuro", 6, 9, "up" },
-		{ "Development Studio (U.A. High School)", "ua_oficina", 4, 6, "up" },
-		{ "Dordoni's Arena (Tres Cifras)", "ln_arena_dordoni", 7, 12, "up" },
-		{ "Elder's House (Rukongai)", "rk_casa_anciao", 4, 6, "up" },
-		{ "Empty Tower (Las Noches)", "ln_torre_vazia", 5, 8, "up" },
-		{ "Endeavor Agency", "agencia_andar1", 7, 15, "up" },
-		{ "Endeavor Agency (Musutafu)", "musu_agencia", 6, 2, "down" },
-		{ "Experiment Cells #1", "esc_cela41", 3, 5, "up" },
-		{ "Experiment Cells #2", "esc_celas", 14, 6, "left" },
-		{ "Family House (Rukongai)", "rk_casa_familia", 4, 6, "up" },
-		{ "Fish-Man District (Fish-Man District) #1", "gyo_dist_barraco", 5, 8, "up" },
-		{ "Fish-Man District (Fish-Man District) #2", "gyo_dist_casa", 5, 8, "up" },
-		{ "Fish-Man Karate Dojo", "dojo_coral", 10, 11, "left" },
-		{ "Fish-Man Karate Dojo (Fish-Man Island)", "dojo_gyojin", 1, 22, "right" },
-		{ "Fisherman's House (Wave Village)", "casa_ondas_a", 3, 6, "up" },
+		{ "Dark Room - Las Noches", "ln_escuro", 6, 9, "up" },
+		{ "Development Studio - U.A. High School", "ua_oficina", 4, 6, "up" },
+		{ "Dordoni's Arena - Tres Cifras", "ln_arena_dordoni", 7, 12, "up" },
+		{ "Elder's House - Rukongai", "rk_casa_anciao", 4, 6, "up" },
+		{ "Empty Tower - Las Noches", "ln_torre_vazia", 5, 8, "up" },
+		{ "Endeavor Agency (Agencia) - Musutafu", "musu_agencia", 6, 2, "down" },
+		{ "Endeavor Agency (Andar1)", "agencia_andar1", 7, 15, "up" },
+		{ "Experiment Cells (Cela41)", "esc_cela41", 3, 5, "up" },
+		{ "Experiment Cells (Celas)", "esc_celas", 14, 6, "left" },
+		{ "Family House - Rukongai", "rk_casa_familia", 4, 6, "up" },
+		{ "Fish-Man District (Dist Barraco) - Fish-Man District (Distrito)", "gyo_dist_barraco", 5, 8, "up" },
+		{ "Fish-Man District (Dist Casa) - Fish-Man District (Distrito)", "gyo_dist_casa", 5, 8, "up" },
+		{ "Fish-Man Karate Dojo (Coral)", "dojo_coral", 10, 11, "left" },
+		{ "Fish-Man Karate Dojo (Gyojin) - Fish-Man Island", "dojo_gyojin", 1, 22, "right" },
+		{ "Fisherman's House - Wave Village", "casa_ondas_a", 3, 6, "up" },
 		{ "Flute Temple", "esc_templo", 1, 11, "right" },
 		{ "Forbidden Library", "esc_biblioteca", 6, 9, "up" },
-		{ "Forest Gatehouse (Route 02)", "gate_bosque_s", 4, 2, "down" },
-		{ "Forest Gatehouse (Wisteria Forest)", "gate_bosque_n", 5, 6, "up" },
+		{ "Forest Gatehouse North - Wisteria Forest", "gate_bosque_n", 5, 6, "up" },
+		{ "Forest Gatehouse South - Route 02 South", "gate_bosque_s", 4, 2, "down" },
 		{ "Fossil Cave", "natagumo_caverna", 28, 2, "down" },
-		{ "Gantenbainne's Ring (Tres Cifras)", "ln_arena_gantenbainne", 7, 12, "up" },
+		{ "Gantenbainne's Ring - Tres Cifras", "ln_arena_gantenbainne", 7, 12, "up" },
 		{ "Garden of Bones", "esc_ossos", 4, 6, "up" },
 		{ "Gato's Office", "arm_escritorio", 5, 7, "up" },
 		{ "Gato's Vault", "arm_cofre", 5, 7, "up" },
-		{ "Gato's Warehouse #1", "arm_balancas", 9, 3, "down" },
-		{ "Gato's Warehouse #2", "arm_barris", 6, 8, "up" },
-		{ "Gato's Warehouse #3", "arm_docas", 14, 3, "down" },
-		{ "Gato's Warehouse #4", "arm_escuro", 2, 10, "up" },
-		{ "Gato's Warehouse #5", "arm_vigias", 1, 7, "up" },
-		{ "Gato's Warehouse (Wave Village)", "armazem_gato", 6, 9, "up" },
-		{ "Gym Gamma (U.A. High School)", "ua_gama", 8, 9, "up" },
-		{ "Hokage Office (Konoha)", "k_gabinete", 4, 7, "up" },
-		{ "Hosu General Hospital (Hosu)", "hosu_hospital", 6, 8, "up" },
-		{ "House (Musutafu) #1", "musu_casa", 3, 6, "up" },
-		{ "House (Musutafu) #2", "musu_sobrado", 6, 3, "down" },
+		{ "Gato's Warehouse (Balancas)", "arm_balancas", 9, 3, "down" },
+		{ "Gato's Warehouse (Barris)", "arm_barris", 6, 8, "up" },
+		{ "Gato's Warehouse (Docas)", "arm_docas", 14, 3, "down" },
+		{ "Gato's Warehouse (Escuro)", "arm_escuro", 2, 10, "up" },
+		{ "Gato's Warehouse (Gato) - Wave Village", "armazem_gato", 6, 9, "up" },
+		{ "Gato's Warehouse (Vigias)", "arm_vigias", 1, 7, "up" },
+		{ "Gym Gamma - U.A. High School", "ua_gama", 8, 9, "up" },
+		{ "Hokage Office - Konoha", "k_gabinete", 4, 7, "up" },
+		{ "Hosu General Hospital - Hosu", "hosu_hospital", 6, 8, "up" },
+		{ "House (Casa) - Musutafu", "musu_casa", 3, 6, "up" },
+		{ "House (Sobrado) - Musutafu", "musu_sobrado", 6, 3, "down" },
 		{ "House 2F", "musu_sobrado_2f", 7, 3, "down" },
-		{ "Ichiraku Ramen (Konoha)", "k_ichiraku", 3, 6, "up" },
-		{ "Informant's House (Lawless Area)", "sab_int_branca2", 3, 6, "up" },
+		{ "Ichiraku Ramen - Konoha", "k_ichiraku", 3, 6, "up" },
+		{ "Informant's House - Lawless Area", "sab_int_branca2", 3, 6, "up" },
 		{ "Jirobo's Dome", "esc_cupula", 6, 12, "up" },
 		{ "Kabuto's Laboratory", "esc_laboratorio", 1, 7, "right" },
-		{ "Karakura High", "escola_corredor", 8, 7, "up" },
-		{ "Karakura High (Karakura Town)", "escola_hall", 13, 2, "down" },
-		{ "Karakura Town (Karakura Town) #1", "apto_orihime", 3, 5, "up" },
-		{ "Karakura Town (Karakura Town) #2", "casa_asano", 3, 6, "up" },
-		{ "Karakura Town (Karakura Town) #3", "center_karakura", 5, 7, "up" },
-		{ "Karakura Town (Karakura Town) #4", "k_casa_haru", 4, 6, "up" },
-		{ "Karakura Town (Karakura Town) #5", "k_casa_hiro", 3, 6, "up" },
-		{ "Karakura Town (Karakura Town) #6", "k_casa_kenta", 3, 6, "up" },
-		{ "Karakura Town (Karakura Town) #7", "k_casa_kunieda", 4, 6, "up" },
-		{ "Karakura Town (Karakura Town) #8", "k_casa_ogawa", 4, 6, "up" },
-		{ "Karakura Town (Karakura Town) #9", "k_casa_ryohei", 4, 6, "up" },
-		{ "Karakura Town (Karakura Town) #10", "k_casa_tanaka", 4, 6, "up" },
-		{ "Karakura Town (Karakura Town) #11", "shop_karakura", 4, 6, "up" },
-		{ "Kiyashi Mall (Musutafu)", "musu_kiyashi", 8, 11, "up" },
-		{ "Konoha House (Konoha)", "k_casa_n", 3, 6, "up" },
-		{ "Kota's Hideout (Kota's Secret Base)", "kota_cabana", 3, 4, "up" },
-		{ "Kukaku's House (Rukongai)", "casa_kukaku", 2, 6, "up" },
-		{ "Kurosaki Clinic", "cli_kurosaki_2f", 7, 3, "down" },
-		{ "Kurosaki Clinic (Karakura Town)", "cli_kurosaki", 4, 6, "up" },
-		{ "Leaf Arena (Konoha)", "gym_konoha", 11, 20, "up" },
-		{ "Link Center (Musutafu)", "musu_link", 7, 10, "up" },
-		{ "Manual Hero Agency (Hosu)", "hosu_manual", 5, 7, "up" },
-		{ "Mermaid Cafe (Coral Hill)", "cafe_sereia", 5, 8, "up" },
-		{ "Mountain Center (Route 04)", "center_tsukimi", 6, 8, "up" },
-		{ "Musutafu Station (Musutafu)", "musu_estacao", 10, 13, "up" },
-		{ "Ninja Academy (Konoha)", "k_academia", 4, 7, "up" },
-		{ "Old Angler's Cabin (Sunken Springs - Hidden Valley)", "nas_casa_pescador", 3, 4, "up" },
-		{ "Old Lady's House (Lawless Area)", "sab_int_branca", 3, 6, "up" },
-		{ "Old Prison (Fish-Man District)", "gyo_prisao_int", 5, 8, "up" },
-		{ "Petal Tower (Tower Courtyard)", "center_torre", 5, 7, "up" },
-		{ "Resin Collector's House (Sabaody Archipelago)", "sab_int_creme", 3, 6, "up" },
+		{ "Karakura High (Corredor)", "escola_corredor", 8, 7, "up" },
+		{ "Karakura High (Hall) - Karakura Town (Noite)", "escola_hall", 13, 2, "down" },
+		{ "Karakura Town (Asano) - Karakura Town (karakura)", "casa_asano", 3, 6, "up" },
+		{ "Karakura Town (Casa Haru) - Karakura Town (karakura)", "k_casa_haru", 4, 6, "up" },
+		{ "Karakura Town (Casa Hiro) - Karakura Town (karakura)", "k_casa_hiro", 3, 6, "up" },
+		{ "Karakura Town (Casa Kenta) - Karakura Town (karakura)", "k_casa_kenta", 3, 6, "up" },
+		{ "Karakura Town (Casa Kunieda) - Karakura Town (karakura)", "k_casa_kunieda", 4, 6, "up" },
+		{ "Karakura Town (Casa Ogawa) - Karakura Town (karakura)", "k_casa_ogawa", 4, 6, "up" },
+		{ "Karakura Town (Casa Ryohei) - Karakura Town (karakura)", "k_casa_ryohei", 4, 6, "up" },
+		{ "Karakura Town (Casa Tanaka) - Karakura Town (karakura)", "k_casa_tanaka", 4, 6, "up" },
+		{ "Karakura Town (Karakura) - Karakura Town (karakura) #1", "center_karakura", 5, 7, "up" },
+		{ "Karakura Town (Karakura) - Karakura Town (karakura) #2", "shop_karakura", 4, 6, "up" },
+		{ "Karakura Town (Orihime) - Karakura Town (karakura)", "apto_orihime", 3, 5, "up" },
+		{ "Kiyashi Mall - Musutafu", "musu_kiyashi", 8, 11, "up" },
+		{ "Konoha House - Konoha", "k_casa_n", 3, 6, "up" },
+		{ "Kota's Hideout - Kota's Secret Base", "kota_cabana", 3, 4, "up" },
+		{ "Kukaku's House - Rukongai", "casa_kukaku", 2, 6, "up" },
+		{ "Kurosaki Clinic (Kurosaki 2F)", "cli_kurosaki_2f", 7, 3, "down" },
+		{ "Kurosaki Clinic (Kurosaki) - Karakura Town (karakura)", "cli_kurosaki", 4, 6, "up" },
+		{ "Leaf Arena - Konoha", "gym_konoha", 11, 20, "up" },
+		{ "Link Center - Musutafu", "musu_link", 7, 10, "up" },
+		{ "Manual Hero Agency - Hosu", "hosu_manual", 5, 7, "up" },
+		{ "Mermaid Cafe - Coral Hill", "cafe_sereia", 5, 8, "up" },
+		{ "Mountain Center - Route 04", "center_tsukimi", 6, 8, "up" },
+		{ "Musutafu Station - Musutafu", "musu_estacao", 10, 13, "up" },
+		{ "Ninja Academy - Konoha", "k_academia", 4, 7, "up" },
+		{ "Old Angler's Cabin - Sunken Springs - Hidden Valley", "nas_casa_pescador", 3, 4, "up" },
+		{ "Old Lady's House - Lawless Area", "sab_int_branca", 3, 6, "up" },
+		{ "Old Prison - Fish-Man District (Distrito)", "gyo_prisao_int", 5, 8, "up" },
+		{ "Petal Tower - Tower Courtyard", "center_torre", 5, 7, "up" },
+		{ "Resin Collector's House - Sabaody Archipelago", "sab_int_creme", 3, 6, "up" },
 		{ "Ritual Chamber", "esc_ritual", 7, 10, "up" },
-		{ "Route 02 House (Route 02)", "r02s_casa", 3, 6, "up" },
-		{ "Ryugu Palace #1", "ryugu_2f", 4, 5, "down" },
-		{ "Ryugu Palace #2", "ryugu_cofre", 5, 7, "up" },
-		{ "Ryugu Palace #3", "ryugu_oeste", 11, 13, "right" },
-		{ "Ryugu Palace #4", "ryugu_trono", 11, 16, "up" },
-		{ "Ryugu Palace (Fish-Man Island)", "ryugu", 13, 4, "down" },
-		{ "Serpent's Hideout #1", "esc_duto", 2, 3, "down" },
-		{ "Serpent's Hideout #2", "esc_velas", 12, 3, "left" },
-		{ "Serpent's Hideout (Monument Terrace)", "esc_escada", 4, 3, "down" },
+		{ "Route 02 House - Route 02 South", "r02s_casa", 3, 6, "up" },
+		{ "Ryugu Palace (2F)", "ryugu_2f", 4, 5, "down" },
+		{ "Ryugu Palace (Cofre)", "ryugu_cofre", 5, 7, "up" },
+		{ "Ryugu Palace (Oeste)", "ryugu_oeste", 11, 13, "right" },
+		{ "Ryugu Palace (Trono)", "ryugu_trono", 11, 16, "up" },
+		{ "Ryugu Palace (ryugu) - Fish-Man Island", "ryugu", 13, 4, "down" },
+		{ "Serpent's Hideout (Duto)", "esc_duto", 2, 3, "down" },
+		{ "Serpent's Hideout (Escada) - Monument Terrace", "esc_escada", 4, 3, "down" },
+		{ "Serpent's Hideout (Velas)", "esc_velas", 12, 3, "left" },
 		{ "Servants' Passage", "ryugu_tunel", 3, 4, "down" },
-		{ "Shakky's Rip-off Café (Lawless Area)", "bar_shakky", 4, 7, "up" },
-		{ "Shell House (Coral Hill) #1", "gyo_int_amarela", 5, 8, "up" },
-		{ "Shell House (Coral Hill) #2", "gyo_int_verde", 5, 8, "up" },
-		{ "Shell House (Fish-Man Island) #1", "gyo_int_azul", 5, 8, "up" },
-		{ "Shell House (Fish-Man Island) #2", "gyo_int_coral", 4, 5, "down" },
-		{ "Shell House (Fish-Man Island) #3", "gyo_int_laranja", 5, 8, "up" },
-		{ "Shell House (Fish-Man Island) #4", "gyo_int_lilas", 5, 8, "up" },
-		{ "Shipwright's Workshop (Sabaody Shipyards)", "sab_int_oficina", 3, 6, "up" },
-		{ "Shop (Fish-Man Island)", "shop_gyojin", 4, 7, "up" },
-		{ "Shop (Hosu)", "shop_hosu", 4, 7, "up" },
-		{ "Shop (Konoha)", "shop_konoha", 4, 7, "up" },
-		{ "Shop (Musutafu)", "shop_musu", 4, 7, "up" },
-		{ "Shop (Sabaody Archipelago)", "shop_sabaody", 4, 7, "up" },
-		{ "Shop (Wave Village)", "shop_ondas", 4, 7, "up" },
-		{ "Shop (Wisteria Village)", "shop_glicinias", 4, 7, "up" },
+		{ "Shakky's Rip-off Café - Lawless Area", "bar_shakky", 4, 7, "up" },
+		{ "Shell House (Int Amarela) - Coral Hill", "gyo_int_amarela", 5, 8, "up" },
+		{ "Shell House (Int Azul) - Fish-Man Island", "gyo_int_azul", 5, 8, "up" },
+		{ "Shell House (Int Coral) - Fish-Man Island", "gyo_int_coral", 4, 5, "down" },
+		{ "Shell House (Int Laranja) - Fish-Man Island", "gyo_int_laranja", 5, 8, "up" },
+		{ "Shell House (Int Lilas) - Fish-Man Island", "gyo_int_lilas", 5, 8, "up" },
+		{ "Shell House (Int Verde) - Coral Hill", "gyo_int_verde", 5, 8, "up" },
+		{ "Shipwright's Workshop - Sabaody Shipyards", "sab_int_oficina", 3, 6, "up" },
+		{ "Shop (Glicinias) - Wisteria Village", "shop_glicinias", 4, 7, "up" },
+		{ "Shop (Gyojin) - Fish-Man Island", "shop_gyojin", 4, 7, "up" },
+		{ "Shop (Hosu) - Hosu", "shop_hosu", 4, 7, "up" },
+		{ "Shop (Konoha) - Konoha", "shop_konoha", 4, 7, "up" },
+		{ "Shop (Musu) - Musutafu", "shop_musu", 4, 7, "up" },
+		{ "Shop (Ondas) - Wave Village", "shop_ondas", 4, 7, "up" },
+		{ "Shop (Sabaody) - Sabaody Archipelago", "shop_sabaody", 4, 7, "up" },
 		{ "Sluice Chamber", "esgoto_camara", 3, 5, "down" },
-		{ "Snowfield Cabin (Route 09)", "r09_cabana", 4, 6, "up" },
-		{ "Souvenir Shop (Sabaody Park)", "sab_int_parque", 3, 6, "up" },
-		{ "Squad 11 Barracks (Seireitei)", "ss_quartel1", 4, 6, "up" },
-		{ "Squad 4 Barracks (Seireitei)", "ss_quartel2", 4, 6, "up" },
-		{ "Squad 4 Infirmary (Squad 4 Garden)", "jd_enfermaria", 4, 6, "up" },
-		{ "Squad 9 Barracks (Seireitei)", "ss_quartel3", 4, 6, "up" },
-		{ "Storeroom (Las Noches)", "ln_deposito", 6, 9, "up" },
-		{ "Sunken Springs #1", "nas_funda_a", 10, 1, "down" },
-		{ "Sunken Springs #2", "nas_funda_b", 6, 9, "up" },
-		{ "Sunken Springs #3", "nas_funda_c", 6, 9, "up" },
-		{ "Sunken Springs #4", "nas_terraco", 7, 10, "up" },
-		{ "Sunken Springs - Entrance (Beast Forest)", "nas_entrada", 6, 8, "up" },
-		{ "Sunken Springs - Mural Grotto (Sunken Springs - Hidden Valley)", "nas_gruta_lore", 4, 5, "up" },
+		{ "Snowfield Cabin - Route 09", "r09_cabana", 4, 6, "up" },
+		{ "Souvenir Shop - Sabaody Park", "sab_int_parque", 3, 6, "up" },
+		{ "Squad 11 Barracks - Seireitei", "ss_quartel1", 4, 6, "up" },
+		{ "Squad 4 Barracks - Seireitei", "ss_quartel2", 4, 6, "up" },
+		{ "Squad 4 Infirmary - Squad 4 Garden", "jd_enfermaria", 4, 6, "up" },
+		{ "Squad 9 Barracks - Seireitei", "ss_quartel3", 4, 6, "up" },
+		{ "Storeroom - Las Noches", "ln_deposito", 6, 9, "up" },
+		{ "Sunken Springs (Funda A)", "nas_funda_a", 10, 1, "down" },
+		{ "Sunken Springs (Funda B)", "nas_funda_b", 6, 9, "up" },
+		{ "Sunken Springs (Terraco)", "nas_terraco", 7, 10, "up" },
+		{ "Sunken Springs - Entrance - Beast Forest (Norte)", "nas_entrada", 6, 8, "up" },
+		{ "Sunken Springs - Mural Grotto - Sunken Springs - Hidden Valley", "nas_gruta_lore", 4, 5, "up" },
 		{ "Sunken Springs - Root Basin", "nas_raizes_b", 1, 9, "right" },
 		{ "Sunken Springs - Root Hall", "nas_raizes_a", 14, 9, "left" },
-		{ "Sunken Springs - Secret Grotto (Sunken Springs - Hidden Valley)", "nas_secreta", 4, 5, "up" },
+		{ "Sunken Springs - Secret Grotto - Sunken Springs - Hidden Valley", "nas_secreta", 4, 5, "up" },
 		{ "Sunken Springs - Spring Well", "nas_poco", 18, 4, "down" },
-		{ "Szayel's Lab (Las Noches)", "ln_lab", 6, 9, "up" },
+		{ "Sunken Springs Center", "nas_funda_c", 6, 9, "up" },
+		{ "Szayel's Lab - Las Noches", "ln_lab", 6, 9, "up" },
 		{ "Tartarus - Atrium", "tar_atrio", 1, 21, "right" },
 		{ "Tartarus - Camera Hall", "tar_corredor_cameras", 14, 1, "down" },
 		{ "Tartarus - Control Room", "tar_controle", 9, 10, "up" },
 		{ "Tartarus - Evidence Vault", "tar_provas", 1, 8, "right" },
-		{ "Tartarus - Gatehouse (Route 08)", "tar_portaria", 6, 8, "up" },
+		{ "Tartarus - Gatehouse - Route 08", "tar_portaria", 6, 8, "up" },
 		{ "Tartarus - Laundry", "tar_lavanderia", 5, 10, "up" },
 		{ "Tartarus - Mess Hall", "tar_refeitorio", 22, 8, "left" },
 		{ "Tartarus - Visiting Room", "tar_visitas", 18, 6, "left" },
-		{ "Tazuna's House (Wave Coast)", "casa_tazuna", 3, 6, "up" },
-		{ "Tea House (Rukongai)", "rk_casa_cha", 4, 6, "up" },
+		{ "Tazuna's House - Wave Coast", "casa_tazuna", 3, 6, "up" },
+		{ "Tea House - Rukongai", "rk_casa_cha", 4, 6, "up" },
 		{ "Teachers' Lounge", "ua_prof", 5, 6, "up" },
-		{ "Team Idaten (Hosu)", "hosu_idaten", 6, 7, "up" },
-		{ "Tourist Inn (Sabaody Archipelago)", "sab_int_verde", 3, 6, "up" },
-		{ "Tower", "ln_torre_2", 8, 2, "down" },
-		{ "Tower (Las Noches)", "ln_torre_1", 8, 2, "down" },
+		{ "Team Idaten - Hosu", "hosu_idaten", 6, 7, "up" },
+		{ "Tourist Inn - Sabaody Archipelago", "sab_int_verde", 3, 6, "up" },
+		{ "Tower (Torre 1) - Las Noches", "ln_torre_1", 8, 2, "down" },
+		{ "Tower (Torre 2)", "ln_torre_2", 8, 2, "down" },
 		{ "Tower Cell", "ln_torre_3", 7, 11, "up" },
-		{ "Tower of Repentance #1", "torre_sala2", 7, 3, "down" },
-		{ "Tower of Repentance #2", "torre_sala3", 7, 2, "down" },
-		{ "Tower of Repentance #3", "torre_sala4", 7, 28, "up" },
-		{ "Tower of Repentance #4", "torre_salao", 3, 2, "down" },
-		{ "Tower of Repentance (Tower Courtyard)", "torre_sala1", 7, 10, "up" },
-		{ "U.A. Main Hall (U.A. High School)", "ua_hall", 8, 7, "up" },
-		{ "U.A. Stadium (U.A. Stadium)", "estadio_vestiario", 10, 5, "down" },
-		{ "Underwater Temple #1", "templo_p2", 7, 14, "up" },
-		{ "Underwater Temple #2", "templo_p3", 6, 10, "up" },
-		{ "Urahara Shop (Karakura Town)", "urahara_loja", 6, 8, "up" },
+		{ "Tower of Repentance (Sala1) - Tower Courtyard", "torre_sala1", 7, 10, "up" },
+		{ "Tower of Repentance (Sala2)", "torre_sala2", 7, 3, "down" },
+		{ "Tower of Repentance (Sala3)", "torre_sala3", 7, 2, "down" },
+		{ "Tower of Repentance (Sala4)", "torre_sala4", 7, 28, "up" },
+		{ "Tower of Repentance (Salao)", "torre_salao", 3, 2, "down" },
+		{ "U.A. Main Hall - U.A. High School", "ua_hall", 8, 7, "up" },
+		{ "U.A. Stadium (Vestiario) - U.A. Stadium (Fora)", "estadio_vestiario", 10, 5, "down" },
+		{ "Underwater Temple (P2)", "templo_p2", 7, 14, "up" },
+		{ "Underwater Temple (P3)", "templo_p3", 6, 10, "up" },
+		{ "Urahara Shop - Karakura Town (karakura)", "urahara_loja", 6, 8, "up" },
 		{ "Urahara's Training Ground", "campo_treino", 29, 20, "left" },
-		{ "Vegapunk Lab (Musutafu)", "musu_lab", 5, 8, "up" },
-		{ "Vizard Hideout (Karakura Docks)", "vz_dentro", 13, 8, "up" },
-		{ "Water Coral Mansion", "gyo_mansao_2f", 5, 3, "down" },
-		{ "Water Coral Mansion (Fish-Man Island) #1", "gyo_mansao", 5, 3, "down" },
-		{ "Water Coral Mansion (Fish-Man Island) #2", "gyo_mansao_b", 5, 8, "up" },
-		{ "Wave Village House (Wave Village)", "casa_ondas_b", 3, 6, "up" },
-		{ "Wild Cats' Lodge (Wild Cats' Lodge)", "mata_lodge_in", 6, 8, "up" },
-		{ "Winding Halls", "esc_lab_fim", 5, 3, "down" },
-		{ "Wisteria Crest House (Wisteria Village)", "k_glicinia", 4, 7, "up" },
-		{ "Wisteria Inn (Route 07)", "r07_hospedaria", 4, 6, "up" },
-		{ "Wisteria Village House (Wisteria Village)", "k_glic_casa", 3, 6, "up" },
-		{ "Yamanaka Flowers (Musutafu)", "musu_flores", 3, 6, "up" },
-		{ "Zabuza and Haku's House (Wave Village)", "casa_zabuza", 3, 6, "up" },
-		{ "casa (Akari Hamlet)", "casa", 4, 7, "up" },
-		{ "lab (Akari Hamlet)", "lab", 5, 9, "up" },
+		{ "Vegapunk Lab - Musutafu", "musu_lab", 5, 8, "up" },
+		{ "Vizard Hideout - Karakura Docks", "vz_dentro", 13, 8, "up" },
+		{ "Water Coral Mansion (Mansao 2F)", "gyo_mansao_2f", 5, 3, "down" },
+		{ "Water Coral Mansion (Mansao B) - Fish-Man Island", "gyo_mansao_b", 5, 8, "up" },
+		{ "Water Coral Mansion (Mansao) - Fish-Man Island", "gyo_mansao", 5, 3, "down" },
+		{ "Wave Village House - Wave Village", "casa_ondas_b", 3, 6, "up" },
+		{ "Wild Cats' Lodge (Lodge In) - Wild Cats' Lodge (Alojamento)", "mata_lodge_in", 6, 8, "up" },
+		{ "Winding Halls (Lab Fim)", "esc_lab_fim", 5, 3, "down" },
+		{ "Wisteria Crest House - Wisteria Village", "k_glicinia", 4, 7, "up" },
+		{ "Wisteria Inn - Route 07", "r07_hospedaria", 4, 6, "up" },
+		{ "Wisteria Village House - Wisteria Village", "k_glic_casa", 3, 6, "up" },
+		{ "Yamanaka Flowers - Musutafu", "musu_flores", 3, 6, "up" },
+		{ "Zabuza and Haku's House - Wave Village", "casa_zabuza", 3, 6, "up" },
+		{ "casa - Akari Hamlet", "casa", 4, 7, "up" },
+		{ "lab - Akari Hamlet", "lab", 5, 9, "up" },
 		{ "quarto", "quarto", 6, 2, "left" },
-		{ "vizinha (vila)", "vizinha", 4, 7, "up" },
+		{ "vizinha - vila", "vizinha", 4, 7, "up" },
+	} },
+}
+
+local ZONES = {
+	{ Group = "Wisteria", List = {
+		{ "Route 01 - Zone A (Rock Lee 50%, Yamcha 50%)", "route01", 7, 17, "down" },
+		{ "Route 02 North - Zone A (Rock Lee 45%, Yamcha 45%, Usopp 5%)", "route02n", 5, 6, "down" },
+		{ "Route 02 South - Zone A (Rock Lee 45%, Yamcha 45%, Usopp 5%)", "route02s", 14, 12, "down" },
+		{ "Route 03 - Zone A (Yamcha 60%, Nami 30%, Nezuko 10%)", "route03", 21, 9, "down" },
+		{ "Sacred Lake - Zone A (Tsuyu 40%, Noelle 30%, Kisame 30%)", "r02_lago", 15, 16, "down" },
+		{ "Wisteria Forest - Zone A (Koby 47%, Usopp 47%, Killua 5%)", "route02", 20, 30, "down" },
+		{ "Witches' Forest - Zone A (Noelle 31%, Anya 23%, Uta 18%)", "bosque_bruxas", 9, 14, "down" },
+	} },
+	{ Group = "Sabaody Archipelago", List = {
+		{ "East Mangrove - Zone A (Buggy 25%, Nami 25%, Usopp 20%)", "sab_mangue", 17, 13, "down" },
+		{ "Route 05 - Zone A (Yamcha 35%, Nami 35%, Gaara 15%)", "route05", 17, 15, "down" },
+	} },
+	{ Group = "Gyojin", List = {
+		{ "Sea Forest - Zone A (Tsuyu 40%, Noelle 35%, Kisame 25%)", "mar_floresta", 16, 26, "down" },
+		{ "Undersea Route - Zone A (Tsuyu 40%, Noelle 35%, Kisame 25%)", "undersea", 18, 15, "down" },
+	} },
+	{ Group = "Musutafu Outskirts", List = {
+		{ "Dagoba Beach - Zone A (Chad 45%, Usopp 30%, Noelle 15%)", "dagoba", 17, 6, "down" },
+		{ "Route 06 - Zone A (Tsuyu 45%, Noelle 40%, Sanji 15%)", "route06", 13, 20, "down" },
+		{ "Route 07 - Zone A (Reze 45%, Mereoleona 39%, Sem Pesos 8%)", "route07", 12, 21, "down" },
+		{ "Route 08 - Zone A (Iruka 30%, Reze 20%, Mereoleona 18%)", "route08", 19, 21, "down" },
+		{ "Route 08 - Zone B (Tsuyu 45%, Noelle 40%, Zenitsu 15%)", "route08", 19, 38, "down" },
+	} },
+	{ Group = "Hosu", List = {
+		{ "Hosu - Zone A (Shigaraki 30%, Reze 25%, Kirishima 15%)", "hosu", 37, 16, "down" },
+		{ "Route 09 - Zone A (Kiba 30%, Noelle 25%, Zabuza 20%)", "route09", 17, 36, "down" },
+		{ "Route 09 - Zone B (Noelle 25%, Zabuza 20%, Kisame 20%)", "route09", 17, 21, "down" },
+		{ "Route 09 - Zone C (Rukia 25%, Kisame 20%, Zabuza 20%)", "route09", 7, 5, "down" },
+	} },
+	{ Group = "Land of Waves", List = {
+		{ "Wave Coast - Zone A (Tsuyu 52%, Kisame 45%, Noelle 3%)", "costa_ondas", 25, 18, "down" },
+		{ "Wave Road - Zone A (Nami 30%, Usopp 30%, Kiba 25%)", "estrada_ondas", 9, 18, "down" },
+	} },
+	{ Group = "Kota's Cave", List = {
+		{ "Kota's Cave - Zone A (Ritual Jashin 28%, Ulquiorra 24%, Gyomei 18%)", "gruta_1f", 17, 10, "down" },
+		{ "Kota's Cave B1F - Zone A (Gyomei 30%, Ritual Jashin 22%, Resurrección: Murciélago 15%)", "gruta_b1f", 14, 12, "down" },
+	} },
+	{ Group = "Beast Forest", List = {
+		{ "Beast Forest (Norte) - Zone A (Inosuke 24%, Hisoka 18%, Sanemi 18%)", "mata_norte", 25, 26, "down" },
+		{ "Beast Forest (Norte) - Zone C (Respiração da Flor 35%, Instinto Selvagem 35%, Maki Zenin 20%)", "mata_norte", 15, 8, "down" },
+		{ "Beast Forest (Sul) - Zone A (Inosuke 28%, Iruka 20%, Hisoka 18%)", "mata_sul", 29, 25, "down" },
+		{ "Beast Forest (Sul) - Zone B (Tsuyu 40%, Zenitsu 30%, Noelle 25%)", "mata_sul", 13, 17, "down" },
+		{ "Beast Forest Lookout - Zone A (Iruka 30%, Reze 20%, Mereoleona 18%)", "mata_mirante", 6, 12, "down" },
+	} },
+	{ Group = "Mt. Tsukimi", List = {
+		{ "Lunar Crater - Zone A (Ulquiorra 40%, Hidan 30%, Orihime 15%)", "tsukimi_cratera", 9, 5, "down" },
+		{ "Route 04 - Zone A (Nami 40%, Rock Lee 35%, Nezuko 15%)", "route04", 20, 12, "down" },
+	} },
+	{ Group = "U.S.J.", List = {
+		{ "Fire Zone - Zone A (Bakugo 47%, Mereoleona 38%, Genos 9%)", "usj_incendio", 12, 11, "down" },
+		{ "Flood Zone - Zone A (Tsuyu 45%, Kisame 45%, Valkyrie Dress 10%)", "usj_inundacao", 16, 2, "down" },
+		{ "Landslide Zone - Zone A (Shigaraki 55%, Gaara 35%, Sábio 10%)", "usj_deslizamento", 10, 8, "down" },
+		{ "Mountain Zone - Zone A (Greed 50%, Kiba 40%, Selo Amaldiçoado 10%)", "usj_montanha", 12, 8, "down" },
+		{ "Ruins Zone - Zone A (Shigaraki 45%, Greed 35%, Killua 10%)", "usj_ruinas", 12, 9, "down" },
+		{ "Storm Zone - Zone A (Zenitsu 55%, Chad 35%, Killua 10%)", "usj_tempestade", 12, 11, "down" },
+	} },
+	{ Group = "Seireitei", List = {
+		{ "Squad 4 Garden - Zone A (Uta 29%, Anya 29%, Zenitsu 19%)", "jardim_4div", 17, 24, "down" },
+		{ "Squad 4 Garden - Zone R (Uta 27%, Anya 27%, Zenitsu 18%)", "jardim_4div", 32, 7, "down" },
+	} },
+	{ Group = "Rukongai", List = {
+		{ "Rukongai - Zone A (Kiba 21%, Lobo de Terra 19%, Inosuke 15%)", "rukongai", 15, 32, "down" },
+	} },
+	{ Group = "Karakura Town", List = {
+		{ "Karakura Town (Noite) - Zone N (Megumi Fushiguro 25%, Ulquiorra 20%, Hidan 18%)", "karakura_noite", 24, 25, "down" },
+		{ "Karakura Town (karakura) - Zone A (Rukia 21%, Chad 21%, Kirishima 17%)", "karakura", 24, 25, "down" },
+		{ "Route 10 - Zone A (Rukia 35%, Reiner Braun 35%, Chad 20%)", "route10", 7, 28, "down" },
+		{ "Route 10 - Zone B (Arthur Boyle 30%, Zabuza 25%, Reiner Braun 25%)", "route10", 20, 18, "down" },
+		{ "Route 10 - Zone C (Dio Brando 50%, Rukia 45%, Resurrección: Murciélago 5%)", "route10", 29, 7, "down" },
+	} },
+	{ Group = "Hueco Mundo", List = {
+		{ "Dune Sea - Zone A (Ulquiorra 20%, Dio Brando 18%, Hidan 16%)", "hm_dunas", 7, 18, "down" },
+		{ "Forest of Menos (1) - Zone A (Ulquiorra 18%, Kimimaro 18%, Hidan 18%)", "menos_1", 21, 19, "down" },
+		{ "Las Noches - Zone A (Ulquiorra 24%, Dio Brando 18%, Hidan 16%)", "ln_ceu_falso", 34, 29, "down" },
+		{ "Quartz Grove - Zone A (Ulquiorra 20%, Dio Brando 18%, Hidan 16%)", "hm_quartzo", 8, 17, "down" },
+		{ "White Desert - Zone A (Ulquiorra 20%, Dio Brando 18%, Hidan 16%)", "deserto_branco", 37, 31, "down" },
+		{ "Wind Canyon - Zone A (Ulquiorra 19%, Dio Brando 17%, Hidan 15%)", "hm_canion", 15, 23, "down" },
+	} },
+	{ Group = "Other", List = {
+		{ "Fake Karakura - Zone A (Rukia 21%, Chad 21%, Kirishima 17%)", "karakura_falsa", 24, 25, "down" },
 	} },
 }
 
@@ -591,7 +594,6 @@ local function teleport(map, x, y, dir)
 	if State and State.inBattle then
 		return false, "Leave the battle first"
 	end
-	local before = State and State.location and (State.location.map .. x .. y)
 	local ok, err = pcall(Overworld.warp, map, x, y, dir)
 	task.wait(0.4)
 	if State and State.location and State.location.map == map and (State.location.x ~= x or State.location.y ~= y) then
@@ -656,7 +658,7 @@ task.spawn(function()
 			press(key, true)
 			local held, target = 0, Config.HoldTime * (0.9 + math.random() * 0.2)
 			while held < target and alive and Config.AutoWalk and os.clock() >= pauseUntil do
-				held += task.wait()
+				held += task.wait(0.05)
 			end
 			press(key, false)
 			side = not side
@@ -782,7 +784,7 @@ track(GuiService.ErrorMessageChanged:Connect(function(message)
 end))
 
 ---------------------------------------------------------------- no textures
-local saved = {}
+local saved = setmetatable({}, { __mode = "k" })
 local noTexturesConnection
 
 local function stripInstance(object)
@@ -847,7 +849,7 @@ local function setNoTextures(on)
 				end
 			end)
 		end
-		saved = {}
+		saved = setmetatable({}, { __mode = "k" })
 		if savedLighting then
 			Lighting.GlobalShadows = savedLighting.GlobalShadows
 			savedLighting = nil
@@ -921,64 +923,68 @@ for i = 1, 2 do
 end
 
 -- Teleport
-local tpTab = Window:AddTab({ Title = "Teleport", Icon = "map-pin" })
-local groupNames = {}
-local groupIndex = {}
-for i, group in ipairs(DESTINATIONS) do
-	groupNames[i] = group.Group
-	groupIndex[group.Group] = group
-end
-local function destinationNames(group)
-	local names = {}
-	for i, entry in ipairs(group.List) do
-		names[i] = entry[1]
+local function buildPicker(section, key, groups, groupTitle, itemTitle, result)
+	local groupNames, groupIndex = {}, {}
+	for i, group in ipairs(groups) do
+		groupNames[i] = group.Group
+		groupIndex[group.Group] = group
 	end
-	return names
-end
-local selectedGroup = DESTINATIONS[1]
-local selectedDestination = selectedGroup.List[1][1]
-local tpSection = tpTab:AddSection("Warp")
-local destinationDropdown
-tpSection:AddDropdown("TpGroup", {
-	Title = "Category",
-	Values = groupNames,
-	Default = groupNames[1],
-}):OnChanged(function(value)
-	selectedGroup = groupIndex[value] or DESTINATIONS[1]
-	local names = destinationNames(selectedGroup)
-	if destinationDropdown then
-		destinationDropdown:SetValues(names)
-		destinationDropdown:SetValue(names[1])
-	end
-	selectedDestination = names[1]
-end)
-destinationDropdown = tpSection:AddDropdown("TpDestination", {
-	Title = "Destination",
-	Values = destinationNames(selectedGroup),
-	Default = selectedDestination,
-})
-destinationDropdown:OnChanged(function(value)
-	selectedDestination = value
-end)
-local tpResult = tpSection:AddParagraph({ Title = "Ready", Content = "Pick a destination and press Teleport." })
-tpSection:AddButton({
-	Title = "Teleport",
-	Callback = function()
-		for _, entry in ipairs(selectedGroup.List) do
-			if entry[1] == selectedDestination then
-				local ok, err = teleport(entry[2], entry[3], entry[4], entry[5])
-				if ok then
-					tpResult:SetTitle("Teleported")
-					tpResult:SetDesc(entry[1])
-				else
-					tpResult:SetTitle("Failed")
-					tpResult:SetDesc(tostring(err))
-				end
-				return
-			end
+	local function itemNames(group)
+		local names = {}
+		for i, entry in ipairs(group.List) do
+			names[i] = entry[1]
 		end
-	end,
+		return names
+	end
+	local selectedGroup = groups[1]
+	local selectedItem = selectedGroup.List[1][1]
+	local itemDropdown
+	section:AddDropdown(key .. "Group", {
+		Title = groupTitle,
+		Values = groupNames,
+		Default = groupNames[1],
+	}):OnChanged(function(value)
+		selectedGroup = groupIndex[value] or groups[1]
+		local names = itemNames(selectedGroup)
+		selectedItem = names[1]
+		if itemDropdown then
+			itemDropdown:SetValues(names)
+			itemDropdown:SetValue(names[1])
+		end
+	end)
+	itemDropdown = section:AddDropdown(key .. "Item", {
+		Title = itemTitle,
+		Values = itemNames(selectedGroup),
+		Default = selectedItem,
+	})
+	itemDropdown:OnChanged(function(value)
+		selectedItem = value
+	end)
+	section:AddButton({
+		Title = "Teleport",
+		Callback = function()
+			for _, entry in ipairs(selectedGroup.List) do
+				if entry[1] == selectedItem then
+					local ok, err = teleport(entry[2], entry[3], entry[4], entry[5])
+					result:SetTitle(ok and "Teleported" or "Failed")
+					result:SetDesc(ok and entry[1] or tostring(err))
+					return
+				end
+			end
+		end,
+	})
+end
+
+local tpTab = Window:AddTab({ Title = "Teleport", Icon = "map-pin" })
+local tpResult = tpTab:AddSection("Status"):AddParagraph({ Title = "Ready", Content = "Pick a destination and press Teleport." })
+buildPicker(tpTab:AddSection("Places"), "Tp", DESTINATIONS, "Category", "Destination", tpResult)
+
+local zonesTab = Window:AddTab({ Title = "Zones", Icon = "map" })
+local zoneResult = zonesTab:AddSection("Status"):AddParagraph({
+	Title = "Ready",
+	Content = "Drops you in the middle of the grass of the chosen zone.",
 })
+buildPicker(zonesTab:AddSection("Wild Zones"), "Zone", ZONES, "Region", "Zone", zoneResult)
 
 local customSection = tpTab:AddSection("Custom")
 local custom = { Map = "", X = 0, Y = 0 }
@@ -1068,6 +1074,21 @@ end
 Fluent:Notify({ Title = "Slow Hub", Content = "Animemon loaded!", Duration = 4 })
 
 ---------------------------------------------------------------- live status + stuck watcher
+local shown = {}
+local function show(element, title, desc)
+	local last = shown[element]
+	if last and last[1] == title and last[2] == desc then
+		return
+	end
+	shown[element] = { title, desc }
+	if title then
+		element:SetTitle(title)
+	end
+	if desc then
+		element:SetDesc(desc)
+	end
+end
+
 task.spawn(function()
 	local samples = {}
 	local lastTotal, idleSeconds, attempts, alerted = nil, 0, 0, false
@@ -1135,14 +1156,14 @@ task.spawn(function()
 				local slot = mons[i]
 				if slot then
 					local info = monInfo(slot)
-					monParagraphs[i]:SetTitle(("%s • Lv %d%s"):format(info.name, info.level,
-						info.projected > info.level and ("  →  %d"):format(info.projected) or ""))
 					local eta = (info.projected < MAX_LEVEL and stepsPerSecond > 0) and (" • ~" .. duration(info.missing / stepsPerSecond)) or ""
-					monParagraphs[i]:SetDesc(info.projected >= MAX_LEVEL and (fmt(info.steps) .. " steps • max level")
-						or ("%s steps • %s XP to next level%s"):format(fmt(info.steps), fmt(info.missing), eta))
+					show(monParagraphs[i],
+						("%s • Lv %d%s"):format(info.name, info.level,
+							info.projected > info.level and ("  →  %d"):format(info.projected) or ""),
+						info.projected >= MAX_LEVEL and (fmt(info.steps) .. " steps • max level")
+							or ("%s steps • %s XP to next level%s"):format(fmt(info.steps), fmt(info.missing), eta))
 				else
-					monParagraphs[i]:SetTitle("Empty slot")
-					monParagraphs[i]:SetDesc("-")
+					show(monParagraphs[i], "Empty slot", "-")
 				end
 			end
 			local title
@@ -1157,10 +1178,9 @@ task.spawn(function()
 			else
 				title = "🔴 Stopped"
 			end
-			statusParagraph:SetTitle(title)
-			statusParagraph:SetDesc(("%.1f steps/s • ~%s XP/h\nSession: %s steps • walking %s"):format(
+			show(statusParagraph, title, ("%.1f steps/s • ~%s XP/h\nSession: %s steps • walking %s"):format(
 				stepsPerSecond, fmt(stepsPerSecond * 3600), fmt(sessionSteps), duration(walkTime())))
-			hookStatus:SetDesc(lastWebhook)
+			show(hookStatus, nil, lastWebhook)
 		end)
 		if Fluent.Unloaded and alive then
 			task.spawn(function() if getgenv and getgenv().SlowHubAnimemonStop then getgenv().SlowHubAnimemonStop() end end)
