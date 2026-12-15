@@ -571,7 +571,7 @@ local ZONES = {
 		{ "Karakura Town (Noite) - Zone N (Megumi Fushiguro 25%, Ulquiorra 20%, Hidan 18%)", "karakura_noite", 24, 25, "down" },
 		{ "Karakura Town (karakura) - Zone A (Rukia 21%, Chad 21%, Kirishima 17%)", "karakura", 24, 25, "down" },
 		{ "Route 10 - Zone A (Rukia 35%, Reiner Braun 35%, Chad 20%)", "route10", 7, 28, "down" },
-		{ "Route 10 - Zone B (Arthur Boyle 30%, Zabuza 25%, Reiner Braun 25%)", "route10", 20, 18, "down" },
+		{ "Route 10 - Zone B (Arthur Boyle 30%, Zabuza 25%, Reiner Braun 25%, Dio 20%)", "route10", 18, 17, "down" },
 		{ "Route 10 - Zone C (Dio Brando 50%, Rukia 45%, Resurrección: Murciélago 5%)", "route10", 29, 7, "down" },
 	} },
 	{ Group = "Hueco Mundo", List = {
