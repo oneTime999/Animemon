@@ -14,6 +14,7 @@ local VirtualUser = game:GetService("VirtualUser")
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
 
 local LocalPlayer = Players.LocalPlayer
 local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime")
@@ -21,6 +22,7 @@ local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime")
 local WEBHOOK_URL = (getgenv and getgenv().AnimemonWebhook) or ""
 local FLUENT_URL = "https://raw.githubusercontent.com/oneTime999/PcdFnlBossUI/main/main.lua"
 local CONFIG_FILE = "SlowHub_Animemon.json"
+local SCRIPT_URL = "https://raw.githubusercontent.com/oneTime999/Animemon/main/SlowHub.lua"
 
 local alive = true
 local connections = {}
@@ -39,10 +41,10 @@ local Config = {
 	WebhookInterval = 30,
 	WebhookAlerts = true,
 	NoTextures = false,
-	NoTexturesOnStart = false,
 	LowGraphics = false,
 	No3D = false,
 	FpsCap = 30,
+	AutoReconnect = true,
 }
 pcall(function()
 	if isfile and isfile(CONFIG_FILE) then
@@ -53,7 +55,15 @@ pcall(function()
 		end
 	end
 end)
+local Saved = {}
+for k, v in pairs(Config) do
+	Saved[k] = v
+end
+local loading = true
 local function saveConfig()
+	if loading then
+		return
+	end
 	pcall(function()
 		if writefile then
 			writefile(CONFIG_FILE, HttpService:JSONEncode(Config))
@@ -331,11 +341,63 @@ task.spawn(function()
 	end
 end)
 
-track(GuiService.ErrorMessageChanged:Connect(function(message)
-	if alive and Config.WebhookEnabled and Config.WebhookAlerts and message and message ~= "" then
-		sendWebhook("🔌 Disconnected", 15158332, message)
+---------------------------------------------------------------- auto reconnect
+local reconnecting = false
+local function queueSelf()
+	local queue = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
+	if not queue then
+		return
 	end
+	local hook = WEBHOOK_URL ~= "" and ("getgenv().AnimemonWebhook = %q\n"):format(WEBHOOK_URL) or ""
+	pcall(queue, hook .. ("loadstring(game:HttpGet(%q))()"):format(SCRIPT_URL))
+end
+
+local function reconnect()
+	if reconnecting or not alive or not Config.AutoReconnect then
+		return
+	end
+	reconnecting = true
+	task.spawn(function()
+		task.wait(5)
+		while alive and Config.AutoReconnect do
+			queueSelf()
+			pcall(function()
+				if #Players:GetPlayers() <= 1 then
+					TeleportService:Teleport(game.PlaceId, LocalPlayer)
+				else
+					TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+				end
+			end)
+			task.wait(20)
+			pcall(function()
+				TeleportService:Teleport(game.PlaceId, LocalPlayer)
+			end)
+			task.wait(20)
+		end
+		reconnecting = false
+	end)
+end
+
+track(GuiService.ErrorMessageChanged:Connect(function(message)
+	if not alive or not message or message == "" then
+		return
+	end
+	if Config.WebhookEnabled and Config.WebhookAlerts then
+		task.spawn(sendWebhook, "🔌 Disconnected", 15158332, message .. (Config.AutoReconnect and "\nReconnecting..." or ""))
+	end
+	reconnect()
 end))
+pcall(function()
+	local prompt = game:GetService("CoreGui"):WaitForChild("RobloxPromptGui", 5)
+	local overlay = prompt and prompt:WaitForChild("promptOverlay", 5)
+	if overlay then
+		track(overlay.ChildAdded:Connect(function(child)
+			if child.Name == "ErrorPrompt" then
+				reconnect()
+			end
+		end))
+	end
+end)
 
 ---------------------------------------------------------------- no textures
 local saved = setmetatable({}, { __mode = "k" })
@@ -518,6 +580,14 @@ walkSection:AddSlider("HoldTime", {
 	Config.HoldTime = value
 	saveConfig()
 end)
+walkSection:AddToggle("AutoReconnect", {
+	Title = "Auto Reconnect",
+	Description = "Rejoins after a disconnect and loads the hub again with your options",
+	Default = Saved.AutoReconnect,
+}):OnChanged(function(value)
+	Config.AutoReconnect = value
+	saveConfig()
+end)
 walkSection:AddToggle("AntiAfk", { Title = "Anti-AFK", Default = Config.AntiAfk }):OnChanged(function(value)
 	Config.AntiAfk = value
 	saveConfig()
@@ -570,14 +640,6 @@ perfSection:AddSlider("FpsCap", {
 	applyFpsCap()
 	saveConfig()
 end)
-perfSection:AddToggle("NoTexturesOnStart", {
-	Title = "Apply on start",
-	Description = "Restores your graphics choices every time the hub loads",
-	Default = Config.NoTexturesOnStart,
-}):OnChanged(function(value)
-	Config.NoTexturesOnStart = value
-	saveConfig()
-end)
 
 -- Webhook
 local hookTab = Window:AddTab({ Title = "Webhook", Icon = "bell" })
@@ -614,20 +676,21 @@ hookSection:AddButton({
 
 Window:SelectTab(1)
 
--- apply saved state
-pcall(function()
-	Fluent.Options.AutoWalk:SetValue(Config.AutoWalk)
-end)
+-- restore everything that was on last time
+loading = false
+for key, value in pairs(Saved) do
+	Config[key] = value
+end
 applyFpsCap()
-if Config.NoTexturesOnStart then
-	for _, key in ipairs({ "LowGraphics", "No3D", "NoTextures" }) do
-		if Config[key] then
-			pcall(function()
-				Fluent.Options[key]:SetValue(true)
-			end)
-		end
+for _, key in ipairs({ "LowGraphics", "No3D", "NoTextures", "AutoWalk" }) do
+	if Saved[key] then
+		pcall(function()
+			Fluent.Options[key]:SetValue(true)
+		end)
 	end
 end
+saveConfig()
+queueSelf()
 
 Fluent:Notify({ Title = "Slow Hub", Content = "Animemon loaded!", Duration = 4 })
 
