@@ -35,7 +35,7 @@ end
 local Config = {
 	AutoWalk = false,
 	Axis = "Horizontal",
-	HoldTime = 1.5,
+	HoldTime = 0.1,
 	AntiAfk = true,
 	WebhookEnabled = true,
 	WebhookInterval = 30,
@@ -717,7 +717,7 @@ walkSection:AddDropdown("Axis", {
 end)
 walkSection:AddSlider("HoldTime", {
 	Title = "Hold key (seconds)",
-	Min = 0.3,
+	Min = 0.1,
 	Max = 5,
 	Default = Config.HoldTime,
 	Rounding = 1,
