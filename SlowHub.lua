@@ -49,6 +49,7 @@ local Config = {
 	MoveSlot = "Auto",
 	Orb = "orbe",
 	CatchIf = { pesos_treino = true },
+	FleeFrom = "chad",
 }
 pcall(function()
 	if isfile and isfile(CONFIG_FILE) then
@@ -382,6 +383,19 @@ local function shouldCatch(foe)
 	return false
 end
 
+local function shouldFlee(foe)
+	if not foe or type(Config.FleeFrom) ~= "string" then
+		return false
+	end
+	local sp = string.lower(tostring(foe.species))
+	for name in string.gmatch(string.lower(Config.FleeFrom), "[^,%s]+") do
+		if sp == name then
+			return true
+		end
+	end
+	return false
+end
+
 local function pickOrb(bag)
 	if bag and (tonumber(bag[Config.Orb]) or 0) > 0 then
 		return Config.Orb
@@ -437,7 +451,10 @@ if type(BattleUI) == "table" and not BattleUI.__slowHubWrapped then
 	BattleUI.ChooseAction = function(self, mon, bag, battle, ...)
 		if alive and Config.AutoBattle and battle and battle.wild then
 			local foe = foeOf(battle)
-			if shouldCatch(foe) then
+			if shouldFlee(foe) and not shouldCatch(foe) then
+				battleStats.fled = (battleStats.fled or 0) + 1
+				return { kind = "run" }
+			elseif shouldCatch(foe) then
 				local orb = pickOrb(bag)
 				if orb then
 					battleStats.threw = true
@@ -752,15 +769,24 @@ battleSection:AddDropdown("CatchIf", {
 	Config.CatchIf = value
 	saveConfig()
 end)
+battleSection:AddInput("FleeFrom", {
+	Title = "Flee from",
+	Description = "Animon ids separated by commas, e.g. chad, dio",
+	Default = Saved.FleeFrom or "",
+	Finished = true,
+}):OnChanged(function(value)
+	Config.FleeFrom = value
+	saveConfig()
+end)
 local battleInfo = battleSection:AddParagraph({ Title = "Battles", Content = "-" })
 task.spawn(function()
 	local lastText
 	while alive do
-		local text = ("%d/%d/%s"):format(battleStats.won, battleStats.caught, battleStats.lastFoe)
+		local text = ("%d/%d/%d/%s"):format(battleStats.won, battleStats.caught, battleStats.fled or 0, battleStats.lastFoe)
 		if text ~= lastText then
 			lastText = text
 			pcall(function()
-				battleInfo:SetDesc(("Won: %d • Caught: %d%s"):format(battleStats.won, battleStats.caught,
+				battleInfo:SetDesc(("Won: %d • Caught: %d • Fled: %d%s"):format(battleStats.won, battleStats.caught, battleStats.fled or 0,
 				battleStats.lastFoe ~= "" and ("\nLast catch target: " .. battleStats.lastFoe) or ""))
 			end)
 		end
