@@ -45,6 +45,8 @@ local Config = {
 	No3D = false,
 	FpsCap = 30,
 	AutoReconnect = true,
+	AutoOpenSave = true,
+	SaveSlot = 1,
 }
 pcall(function()
 	if isfile and isfile(CONFIG_FILE) then
@@ -69,6 +71,20 @@ local function saveConfig()
 			writefile(CONFIG_FILE, HttpService:JSONEncode(Config))
 		end
 	end)
+end
+
+---------------------------------------------------------------- auto open save
+-- Fresh join (rejoin or auto-execute): pick the story slot like clicking it on the start screen.
+if Config.AutoOpenSave and workspace.DistributedGameTime < 90 then
+	local open = ReplicatedStorage:WaitForChild("AventuraAnimeSave", 20)
+	open = open and open:WaitForChild("Open", 20)
+	if open then
+		task.wait(3)
+		pcall(function()
+			open:InvokeServer(Config.SaveSlot)
+		end)
+		task.wait(5)
+	end
 end
 
 ---------------------------------------------------------------- game data
@@ -586,6 +602,22 @@ walkSection:AddToggle("AutoReconnect", {
 	Default = Saved.AutoReconnect,
 }):OnChanged(function(value)
 	Config.AutoReconnect = value
+	saveConfig()
+end)
+walkSection:AddToggle("AutoOpenSave", {
+	Title = "Auto Load Story",
+	Description = "On a fresh join, enters the story slot below",
+	Default = Saved.AutoOpenSave,
+}):OnChanged(function(value)
+	Config.AutoOpenSave = value
+	saveConfig()
+end)
+walkSection:AddDropdown("SaveSlot", {
+	Title = "Story slot",
+	Values = { "1", "2", "3" },
+	Default = tostring(Saved.SaveSlot),
+}):OnChanged(function(value)
+	Config.SaveSlot = tonumber(value) or 1
 	saveConfig()
 end)
 walkSection:AddToggle("AntiAfk", { Title = "Anti-AFK", Default = Config.AntiAfk }):OnChanged(function(value)
