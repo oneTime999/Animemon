@@ -45,10 +45,6 @@ local Config = {
 	No3D = false,
 	FpsCap = 30,
 	AutoReconnect = true,
-	AutoOpenSave = true,
-	SaveSlot = 1,
-	AutoMount = true,
-	Mount = "dragao",
 	AutoBattle = false,
 	MoveSlot = "Auto",
 	Orb = "orbe",
@@ -78,34 +74,6 @@ local function saveConfig()
 		end
 	end)
 end
-
----------------------------------------------------------------- auto open save
--- Fresh join (rejoin or auto-execute): pick the story slot like clicking it on the start screen.
-if Config.AutoOpenSave and workspace.DistributedGameTime < 90 then
-	local open = ReplicatedStorage:WaitForChild("AventuraAnimeSave", 20)
-	open = open and open:WaitForChild("Open", 20)
-	if open then
-		task.wait(3)
-		pcall(function()
-			open:InvokeServer(Config.SaveSlot)
-		end)
-		task.wait(5)
-	end
-end
-
-local MOUNTS = { "dragao", "kurama", "natal", "gamabunta", "nuvem", "gamakichi", "sunny" }
-local function equipMount()
-	local remote = GameFolder:FindFirstChild("MountRemote")
-	if remote and Config.AutoMount then
-		pcall(function()
-			remote:FireServer("on", Config.Mount)
-		end)
-	end
-end
-task.spawn(function()
-	task.wait(4)
-	equipMount()
-end)
 
 ---------------------------------------------------------------- game data
 local function safeRequire(module)
@@ -547,7 +515,7 @@ track(GuiService.ErrorMessageChanged:Connect(function(message)
 	end
 	reconnect()
 end))
-pcall(function()
+task.spawn(pcall, function()
 	local prompt = game:GetService("CoreGui"):WaitForChild("RobloxPromptGui", 5)
 	local overlay = prompt and prompt:WaitForChild("promptOverlay", 5)
 	if overlay then
@@ -748,22 +716,6 @@ walkSection:AddToggle("AutoReconnect", {
 	Config.AutoReconnect = value
 	saveConfig()
 end)
-walkSection:AddToggle("AutoOpenSave", {
-	Title = "Auto Load Story",
-	Description = "On a fresh join, enters the story slot below",
-	Default = Saved.AutoOpenSave,
-}):OnChanged(function(value)
-	Config.AutoOpenSave = value
-	saveConfig()
-end)
-walkSection:AddDropdown("SaveSlot", {
-	Title = "Story slot",
-	Values = { "1", "2", "3" },
-	Default = tostring(Saved.SaveSlot),
-}):OnChanged(function(value)
-	Config.SaveSlot = tonumber(value) or 1
-	saveConfig()
-end)
 local battleSection = stepsTab:AddSection("Auto Battle (EV farm)")
 battleSection:AddToggle("AutoBattle", {
 	Title = "Auto Battle",
@@ -816,25 +768,6 @@ task.spawn(function()
 	end
 end)
 
-walkSection:AddToggle("AutoMount", {
-	Title = "Auto Mount",
-	Description = "Rides the mount below when the hub loads",
-	Default = Saved.AutoMount,
-}):OnChanged(function(value)
-	Config.AutoMount = value
-	saveConfig()
-end)
-walkSection:AddDropdown("Mount", {
-	Title = "Mount",
-	Values = MOUNTS,
-	Default = Saved.Mount,
-}):OnChanged(function(value)
-	Config.Mount = value
-	saveConfig()
-	if not loading then
-		equipMount()
-	end
-end)
 walkSection:AddToggle("AntiAfk", { Title = "Anti-AFK", Default = Config.AntiAfk }):OnChanged(function(value)
 	Config.AntiAfk = value
 	saveConfig()
@@ -929,7 +862,7 @@ for key, value in pairs(Saved) do
 	Config[key] = value
 end
 applyFpsCap()
-for _, key in ipairs({ "LowGraphics", "No3D", "NoTextures", "AutoWalk" }) do
+for _, key in ipairs({ "LowGraphics", "No3D", "AutoWalk" }) do
 	if Saved[key] then
 		pcall(function()
 			Fluent.Options[key]:SetValue(true)
