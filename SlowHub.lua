@@ -49,6 +49,10 @@ local Config = {
 	SaveSlot = 1,
 	AutoMount = true,
 	Mount = "dragao",
+	AutoBattle = false,
+	MoveSlot = "Auto",
+	Orb = "orbe",
+	CatchIf = { pesos_treino = true },
 }
 pcall(function()
 	if isfile and isfile(CONFIG_FILE) then
@@ -373,6 +377,110 @@ task.spawn(function()
 	end
 end)
 
+
+---------------------------------------------------------------- auto battle
+-- Answers the battle menu by itself: attacks, or throws an orb when the wild Animon
+-- matches one of the catch rules (holding the Training Weights, shiny, alpha...).
+local ORBS = { "orbe", "orbe_ninja", "orbe_haki", "orbe_glicinia", "orbe_comemorativa", "orbe_suprema" }
+local CATCH_RULES = { "pesos_treino", "any item", "shiny", "alpha" }
+local battleStats = { won = 0, caught = 0, threw = false, lastFoe = "" }
+
+local function foeOf(battle)
+	local party = battle and battle.foeParty
+	if type(party) ~= "table" then
+		return nil
+	end
+	local idx = 1
+	pcall(function()
+		idx = battle.battleState.E.idx or 1
+	end)
+	return party[idx] or party[1]
+end
+
+local function shouldCatch(foe)
+	if not foe then
+		return false
+	end
+	local rules = Config.CatchIf or {}
+	if foe.held and (rules["any item"] or rules[foe.held]) then
+		return true
+	end
+	if rules.shiny and foe.shiny and foe.shiny ~= 0 and foe.shiny ~= false then
+		return true
+	end
+	if rules.alpha and foe.alpha then
+		return true
+	end
+	return false
+end
+
+local function pickOrb(bag)
+	if bag and (tonumber(bag[Config.Orb]) or 0) > 0 then
+		return Config.Orb
+	end
+	for _, id in ipairs(ORBS) do
+		if bag and (tonumber(bag[id]) or 0) > 0 then
+			return id
+		end
+	end
+end
+
+local function pickMove(mon, battle)
+	local blocked = (battle and battle.blocked) or {}
+	local moves = (mon and mon.moves) or {}
+	local wanted = tonumber(Config.MoveSlot)
+	if wanted and moves[wanted] and (moves[wanted].pp or 0) > 0 and not blocked[wanted] then
+		return wanted
+	end
+	for slot = 1, 4 do
+		if moves[slot] and (moves[slot].pp or 0) > 0 and not blocked[slot] then
+			return slot
+		end
+	end
+end
+
+local BattleUI = safeRequire(GameFolder.Client:FindFirstChild("BattleUI"))
+if type(BattleUI) == "table" and not BattleUI.__slowHubWrapped then
+	BattleUI.__slowHubWrapped = true
+	local originalChoose = BattleUI.ChooseAction
+	local originalFinish = BattleUI.Finish
+	BattleUI.ChooseAction = function(self, mon, bag, battle, ...)
+		if alive and Config.AutoBattle and battle and battle.wild then
+			local foe = foeOf(battle)
+			if shouldCatch(foe) then
+				local orb = pickOrb(bag)
+				if orb then
+					battleStats.threw = true
+					battleStats.lastFoe = tostring(foe.species) .. (foe.held and (" holding " .. tostring(foe.held)) or "")
+					task.wait(0.4)
+					return { kind = "item", item = orb }
+				end
+			else
+				local slot = pickMove(mon, battle)
+				if slot then
+					task.wait(0.3)
+					return { kind = "fight", slot = slot }
+				end
+			end
+		end
+		return originalChoose(self, mon, bag, battle, ...)
+	end
+	BattleUI.Finish = function(self, result, ...)
+		if alive and Config.AutoBattle then
+			if result == "win" then
+				battleStats.won += 1
+			elseif result == "caught" then
+				battleStats.caught += 1
+				if battleStats.threw and Config.WebhookEnabled then
+					task.spawn(sendWebhook, "🎯 Caught " .. battleStats.lastFoe, 5763719)
+				end
+			end
+			battleStats.threw = false
+		end
+		return originalFinish(self, result, ...)
+	end
+end
+
 ---------------------------------------------------------------- auto reconnect
 local reconnecting = false
 local function queueSelf()
@@ -636,6 +744,53 @@ walkSection:AddDropdown("SaveSlot", {
 	Config.SaveSlot = tonumber(value) or 1
 	saveConfig()
 end)
+local battleSection = stepsTab:AddSection("Auto Battle (EV farm)")
+battleSection:AddToggle("AutoBattle", {
+	Title = "Auto Battle",
+	Description = "Attacks wild Animon by itself; throws an orb when a catch rule matches",
+	Default = Saved.AutoBattle,
+}):OnChanged(function(value)
+	Config.AutoBattle = value
+	saveConfig()
+end)
+battleSection:AddDropdown("MoveSlot", {
+	Title = "Move",
+	Description = "Auto = first move with PP",
+	Values = { "Auto", "1", "2", "3", "4" },
+	Default = tostring(Saved.MoveSlot),
+}):OnChanged(function(value)
+	Config.MoveSlot = value
+	saveConfig()
+end)
+battleSection:AddDropdown("Orb", {
+	Title = "Orb",
+	Description = "Falls back to any orb you have if this one runs out",
+	Values = ORBS,
+	Default = Saved.Orb,
+}):OnChanged(function(value)
+	Config.Orb = value
+	saveConfig()
+end)
+battleSection:AddDropdown("CatchIf", {
+	Title = "Catch when",
+	Values = CATCH_RULES,
+	Multi = true,
+	Default = Saved.CatchIf,
+}):OnChanged(function(value)
+	Config.CatchIf = value
+	saveConfig()
+end)
+local battleInfo = battleSection:AddParagraph({ Title = "Battles", Content = "-" })
+task.spawn(function()
+	while alive do
+		pcall(function()
+			battleInfo:SetDesc(("Won: %d • Caught: %d%s"):format(battleStats.won, battleStats.caught,
+				battleStats.lastFoe ~= "" and ("\nLast catch target: " .. battleStats.lastFoe) or ""))
+		end)
+		task.wait(2)
+	end
+end)
+
 walkSection:AddToggle("AutoMount", {
 	Title = "Auto Mount",
 	Description = "Rides the mount below when the hub loads",
