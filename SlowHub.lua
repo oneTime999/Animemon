@@ -252,12 +252,12 @@ end
 task.spawn(function()
 	local side = true
 	while alive do
-		if Config.AutoWalk and os.clock() >= pauseUntil then
+		if Config.AutoWalk and os.clock() >= pauseUntil and not (State and State.inBattle) then
 			local a, b = keys()
 			local key = side and a or b
 			press(key, true)
 			local held, target = 0, Config.HoldTime * (0.9 + math.random() * 0.2)
-			while held < target and alive and Config.AutoWalk and os.clock() >= pauseUntil do
+			while held < target and alive and Config.AutoWalk and os.clock() >= pauseUntil and not (State and State.inBattle) do
 				held += task.wait(0.05)
 			end
 			press(key, false)
@@ -439,6 +439,28 @@ local function pickMove(mon, battle)
 	end
 end
 
+local function inBattle()
+	return State and State.inBattle and true or false
+end
+
+-- skip battle text: tap the dialog area quickly while a battle is running
+task.spawn(function()
+	while alive do
+		if Config.AutoBattle and inBattle() then
+			local cam = workspace.CurrentCamera
+			local size = cam and cam.ViewportSize or Vector2.new(800, 600)
+			local x, y = size.X * 0.5, size.Y * 0.82
+			pcall(function()
+				VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+				VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+			end)
+			task.wait(0.12)
+		else
+			task.wait(0.5)
+		end
+	end
+end)
+
 local BattleUI = safeRequire(GameFolder.Client:FindFirstChild("BattleUI"))
 if type(BattleUI) == "table" and not BattleUI.__slowHubWrapped then
 	BattleUI.__slowHubWrapped = true
@@ -452,13 +474,11 @@ if type(BattleUI) == "table" and not BattleUI.__slowHubWrapped then
 				if orb then
 					battleStats.threw = true
 					battleStats.lastFoe = tostring(foe.species) .. (foe.held and (" holding " .. tostring(foe.held)) or "")
-					task.wait(0.4)
 					return { kind = "item", item = orb }
 				end
 			else
 				local slot = pickMove(mon, battle)
 				if slot then
-					task.wait(0.3)
 					return { kind = "fight", slot = slot }
 				end
 			end
@@ -782,12 +802,17 @@ battleSection:AddDropdown("CatchIf", {
 end)
 local battleInfo = battleSection:AddParagraph({ Title = "Battles", Content = "-" })
 task.spawn(function()
+	local lastText
 	while alive do
-		pcall(function()
-			battleInfo:SetDesc(("Won: %d • Caught: %d%s"):format(battleStats.won, battleStats.caught,
+		local text = ("%d/%d/%s"):format(battleStats.won, battleStats.caught, battleStats.lastFoe)
+		if text ~= lastText then
+			lastText = text
+			pcall(function()
+				battleInfo:SetDesc(("Won: %d • Caught: %d%s"):format(battleStats.won, battleStats.caught,
 				battleStats.lastFoe ~= "" and ("\nLast catch target: " .. battleStats.lastFoe) or ""))
-		end)
-		task.wait(2)
+			end)
+		end
+		task.wait(3)
 	end
 end)
 
@@ -967,11 +992,11 @@ task.spawn(function()
 			end
 		end
 
-		if Config.AutoWalk and #mons > 0 then
+		if Config.AutoWalk and #mons > 0 and not (State and State.inBattle) then
 			if moved then
 				idleSeconds, attempts, alerted = 0, 0, false
 			else
-				idleSeconds += 2
+				idleSeconds += 3
 				if idleSeconds >= 10 then
 					idleSeconds = 0
 					attempts += 1
@@ -1028,7 +1053,7 @@ task.spawn(function()
 		if Fluent.Unloaded and alive then
 			task.spawn(function() if getgenv and getgenv().SlowHubAnimemonStop then getgenv().SlowHubAnimemonStop() end end)
 		end
-		task.wait(2)
+		task.wait(3)
 	end
 end)
 
