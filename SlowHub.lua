@@ -47,6 +47,8 @@ local Config = {
 	AutoReconnect = true,
 	AutoOpenSave = true,
 	SaveSlot = 1,
+	AutoMount = true,
+	Mount = "dragao",
 }
 pcall(function()
 	if isfile and isfile(CONFIG_FILE) then
@@ -86,6 +88,20 @@ if Config.AutoOpenSave and workspace.DistributedGameTime < 90 then
 		task.wait(5)
 	end
 end
+
+local MOUNTS = { "dragao", "kurama", "natal", "gamabunta", "nuvem", "gamakichi", "sunny" }
+local function equipMount()
+	local remote = GameFolder:FindFirstChild("MountRemote")
+	if remote and Config.AutoMount then
+		pcall(function()
+			remote:FireServer("on", Config.Mount)
+		end)
+	end
+end
+task.spawn(function()
+	task.wait(4)
+	equipMount()
+end)
 
 ---------------------------------------------------------------- game data
 local function safeRequire(module)
@@ -619,6 +635,25 @@ walkSection:AddDropdown("SaveSlot", {
 }):OnChanged(function(value)
 	Config.SaveSlot = tonumber(value) or 1
 	saveConfig()
+end)
+walkSection:AddToggle("AutoMount", {
+	Title = "Auto Mount",
+	Description = "Rides the mount below when the hub loads",
+	Default = Saved.AutoMount,
+}):OnChanged(function(value)
+	Config.AutoMount = value
+	saveConfig()
+end)
+walkSection:AddDropdown("Mount", {
+	Title = "Mount",
+	Values = MOUNTS,
+	Default = Saved.Mount,
+}):OnChanged(function(value)
+	Config.Mount = value
+	saveConfig()
+	if not loading then
+		equipMount()
+	end
 end)
 walkSection:AddToggle("AntiAfk", { Title = "Anti-AFK", Default = Config.AntiAfk }):OnChanged(function(value)
 	Config.AntiAfk = value
