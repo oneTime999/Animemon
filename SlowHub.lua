@@ -351,7 +351,7 @@ end)
 -- Answers the battle menu by itself: attacks, or throws an orb when the wild Animon
 -- matches one of the catch rules (holding the Training Weights, shiny, alpha...).
 local ORBS = { "orbe", "orbe_ninja", "orbe_haki", "orbe_glicinia", "orbe_comemorativa", "orbe_suprema" }
-local CATCH_RULES = { "pesos_treino", "any item", "shiny", "alpha" }
+local CATCH_RULES = { "pesos_treino", "any item", "shiny", "alpha", "garou" }
 local battleStats = { won = 0, caught = 0, threw = false, lastFoe = "" }
 
 local function foeOf(battle)
@@ -371,6 +371,9 @@ local function shouldCatch(foe)
 		return false
 	end
 	local rules = Config.CatchIf or {}
+	if rules[tostring(foe.species)] then
+		return true
+	end
 	if foe.held and (rules["any item"] or rules[foe.held]) then
 		return true
 	end
