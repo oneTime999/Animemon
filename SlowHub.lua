@@ -278,6 +278,10 @@ local function progressBar(fraction)
 end
 
 local function sendWebhook(title, color, warning)
+	if WEBHOOK_URL == "" then
+		lastWebhook = "No webhook URL (set it in your loader)"
+		return
+	end
 	if not httpRequest then
 		lastWebhook = "Executor has no request()"
 		return
@@ -403,7 +407,8 @@ local function pickOrb(bag)
 	if bag and (tonumber(bag[Config.Orb]) or 0) > 0 then
 		return Config.Orb
 	end
-	for _, id in ipairs(ORBS) do
+	-- fallback only to common orbs; Supreme/Commemorative are used only if picked
+	for _, id in ipairs({ "orbe", "orbe_ninja", "orbe_haki", "orbe_glicinia" }) do
 		if bag and (tonumber(bag[id]) or 0) > 0 then
 			return id
 		end
@@ -447,10 +452,13 @@ task.spawn(function()
 end)
 
 local BattleUI = safeRequire(GameFolder.Client:FindFirstChild("BattleUI"))
-if type(BattleUI) == "table" and not BattleUI.__slowHubWrapped then
-	BattleUI.__slowHubWrapped = true
-	local originalChoose = BattleUI.ChooseAction
-	local originalFinish = BattleUI.Finish
+local originalChoose, originalFinish
+if type(BattleUI) == "table" then
+	-- keep the game's own functions, so running the hub again never stacks wrappers
+	BattleUI.__slowHubOriginal = BattleUI.__slowHubOriginal
+		or { ChooseAction = BattleUI.ChooseAction, Finish = BattleUI.Finish }
+	originalChoose = BattleUI.__slowHubOriginal.ChooseAction
+	originalFinish = BattleUI.__slowHubOriginal.Finish
 	BattleUI.ChooseAction = function(self, mon, bag, battle, ...)
 		if alive and Config.AutoBattle and battle and battle.wild then
 			local foe = foeOf(battle)
@@ -767,9 +775,19 @@ battleSection:AddDropdown("CatchIf", {
 	Title = "Catch when",
 	Values = CATCH_RULES,
 	Multi = true,
-	Default = Saved.CatchIf,
+	Default = (function()
+		local list = {}
+		for key, on in pairs(Saved.CatchIf or {}) do
+			if on then
+				list[#list + 1] = key
+			end
+		end
+		return list
+	end)(),
 }):OnChanged(function(value)
-	Config.CatchIf = value
+	if not loading then
+		Config.CatchIf = value
+	end
 	saveConfig()
 end)
 battleSection:AddInput("FleeFrom", {
@@ -1031,6 +1049,10 @@ local function stop()
 	setNoTextures(false)
 	setLowGraphics(false)
 	set3D(true)
+	if type(BattleUI) == "table" and BattleUI.__slowHubOriginal then
+		BattleUI.ChooseAction = BattleUI.__slowHubOriginal.ChooseAction
+		BattleUI.Finish = BattleUI.__slowHubOriginal.Finish
+	end
 	for _, c in ipairs(connections) do
 		pcall(function()
 			c:Disconnect()
