@@ -16,6 +16,7 @@ local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
+local VERSION = "v2.1"
 local LocalPlayer = Players.LocalPlayer
 local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime")
 
@@ -653,6 +654,7 @@ end)
 -- Aperta os botões da própria tela (não manda nada direto pro servidor).
 local gyStatus, gyRuns, gyBP = "Off", 0, nil
 local raidOn = false
+local gyReset = false
 pcall(function()
 	local RB = safeRequire(GameFolder.Client:FindFirstChild("RaidBattle"))
 	if type(RB) ~= "table" then return end
@@ -669,6 +671,7 @@ pcall(function()
 		pcall(function()
 			if type(ev) == "table" and ev.t == "reward" and ev.raid == "ht_gyomei" then
 				gyRuns += 1
+				gyReset = true
 				if ev.treino and ev.treino.p then gyBP = ev.treino.p end
 			end
 		end)
@@ -691,26 +694,14 @@ local function vis(o)
 	return o ~= nil
 end
 local function click(b)
+	-- clique de verdade no meio do botão (o jogo não reage a sinais disparados por código)
 	if not b then return false end
-	local done = false
-	if firesignal and getconnections then
-		for _, sig in ipairs({ b.Activated, b.MouseButton1Click }) do
-			local ok, cons = pcall(getconnections, sig)
-			if ok and cons and #cons > 0 then
-				pcall(firesignal, sig)
-				done = true
-				break
-			end
-		end
-	end
-	if not done then
-		local inset = GuiService:GetGuiInset()
-		local p = b.AbsolutePosition + b.AbsoluteSize / 2 + inset
-		pcall(function()
-			VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
-			VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
-		end)
-	end
+	local inset = GuiService:GetGuiInset()
+	local p = b.AbsolutePosition + b.AbsoluteSize / 2 + inset
+	pcall(function()
+		VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
+		VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
+	end)
 	return true
 end
 -- botões visíveis com o nome pedido dentro de "pai", em ordem de leitura (linha, depois coluna)
@@ -796,8 +787,20 @@ task.spawn(function()
 				acted = false
 			else
 				acted = false
-				-- fora da raid: ir até o Goto e falar com ele
-				if os.clock() - lastAct > 3 then
+				-- fora da raid. Depois de cada prova o jogo só libera de novo se você sair de perto e voltar:
+				-- anda 3 passos pra baixo, volta e fala com o Goto.
+				if os.clock() - lastAct > 2 then
+					if gyReset then
+						gyStatus = "Leaving and coming back"
+						for _, k in ipairs({ Enum.KeyCode.S, Enum.KeyCode.W }) do
+							for _ = 1, 3 do
+								press(k, true); task.wait(0.18); press(k, false); task.wait(0.12)
+							end
+							task.wait(0.3)
+						end
+						press(Enum.KeyCode.W, true); task.wait(0.08); press(Enum.KeyCode.W, false) -- vira pro Goto
+						gyReset = false
+					end
 					local loc = State and State.location
 					if Config.GyomeiWarp and (not loc or loc.map ~= "hashira_campo" or math.abs(loc.x - 56) + math.abs(loc.y - 21) > 1) then
 						gyStatus = "Going to Goto"
@@ -806,17 +809,21 @@ task.spawn(function()
 							OW.warp("hashira_campo", 56, 21, "up")
 						end)
 						task.wait(1.5)
+					end
+					gyStatus = "Talking to Goto"
+					local acao = c and c:FindFirstChild("Touch") and c.Touch:FindFirstChild("Toque") and c.Touch.Toque:FindFirstChild("Acao")
+					if acao and vis(acao) then
+						local cam = workspace.CurrentCamera
+						local inset = GuiService:GetGuiInset()
+						local p = acao.AbsolutePosition + acao.AbsoluteSize / 2 + inset
+						pcall(function()
+							VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
+							VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
+						end)
 					else
-						gyStatus = "Talking to Goto"
-						local acao = c and c:FindFirstChild("Touch") and c.Touch:FindFirstChild("Toque") and c.Touch.Toque:FindFirstChild("Acao")
-						if acao then
-							click(acao)
-						else
-							press(Enum.KeyCode.E, true); task.wait(0.05); press(Enum.KeyCode.E, false)
-						end
+						press(Enum.KeyCode.E, true); task.wait(0.05); press(Enum.KeyCode.E, false)
 					end
 					lastAct = os.clock()
-					task.wait(1)
 				end
 			end
 			task.wait(acted and 0.25 or 0.4)
@@ -1028,7 +1035,7 @@ end
 local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 local Window = Fluent:CreateWindow({
 	Title = 'Slow <font color="#8B7CF6">Hub</font>',
-	SubTitle = "Animemon  ·  by onetime.999",
+	SubTitle = "Animemon  ·  " .. VERSION .. "  ·  by onetime.999",
 	TabWidth = isMobile and 120 or 160,
 	Size = isMobile and UDim2.fromOffset(470, 300) or UDim2.fromOffset(560, 420),
 	Acrylic = false,
@@ -1351,7 +1358,8 @@ end
 saveConfig()
 queueSelf()
 
-Fluent:Notify({ Title = "Slow Hub", Content = "Animemon loaded!", Duration = 4 })
+Fluent:Notify({ Title = "Slow Hub " .. VERSION, Content = "Animemon loaded!", Duration = 4 })
+print("[SlowHub] " .. VERSION .. " loaded")
 
 ---------------------------------------------------------------- live status + stuck watcher
 local shown = {}
