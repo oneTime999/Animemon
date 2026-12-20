@@ -16,7 +16,7 @@ local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
-local VERSION = "v2.3"
+local VERSION = "v2.4"
 local LocalPlayer = Players.LocalPlayer
 local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime")
 
@@ -739,14 +739,15 @@ end
 -- pula as falas rápido durante a prova (só quando não tem botão de escolha na tela)
 task.spawn(function()
 	while alive do
-		if Config.AutoGyomei and (raidOn or painel("Dialogo")) and not (painel("Acoes") or painel("Golpes") or painel("Escolha")
-			or painel("ALUGUELUZUI") or painel("RaidPremio") or painel("ProvasTreino") or painel("TREINOHASHIRA")) then
-			-- mesmo toque do auto catch (clique de verdade na área do texto), que já funciona no jogo
+		local d = Config.AutoGyomei and painel("Dialogo")
+		if d and not (painel("Acoes") or painel("Golpes") or painel("Escolha") or painel("ALUGUELUZUI")
+			or painel("RaidPremio") or painel("ProvasTreino") or painel("TREINOHASHIRA")) then
+			-- só toca quando a caixa de fala está na tela, e no ALTO da tela (longe dos botões de golpe)
 			local cam = workspace.CurrentCamera
 			local size = cam and cam.ViewportSize or Vector2.new(800, 600)
 			pcall(function()
-				VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.82, 0, true, game, 0)
-				VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.82, 0, false, game, 0)
+				VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.25, 0, true, game, 0)
+				VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.25, 0, false, game, 0)
 			end)
 			task.wait(0.12)
 		else
@@ -802,7 +803,8 @@ task.spawn(function()
 				-- fora da raid: ir até o Goto e falar com ele
 				if os.clock() - lastAct > 3 then
 					local loc = State and State.location
-					if Config.GyomeiWarp and (not loc or loc.map ~= "hashira_campo" or math.abs(loc.x - 56) + math.abs(loc.y - 21) > 1) then
+					if gyReset or Config.GyomeiWarp and (not loc or loc.map ~= "hashira_campo" or math.abs(loc.x - 56) + math.abs(loc.y - 21) > 1) then
+						gyReset = false
 						gyStatus = "Going to Goto"
 						pcall(function()
 							local OW = safeRequire(GameFolder.Client:FindFirstChild("Overworld", true))
@@ -810,14 +812,6 @@ task.spawn(function()
 						end)
 						task.wait(1.5)
 					else
-						if gyReset then
-							gyStatus = "Stepping away and back"
-							for _, k in ipairs({ Enum.KeyCode.S, Enum.KeyCode.W }) do
-								for _ = 1, 3 do press(k, true); task.wait(0.18); press(k, false); task.wait(0.12) end
-								task.wait(0.3)
-							end
-							gyReset = false
-						end
 						gyStatus = "Talking to Goto"
 						local acao = c and c:FindFirstChild("Touch") and c.Touch:FindFirstChild("Toque") and c.Touch.Toque:FindFirstChild("Acao")
 						if acao then click(acao) end
