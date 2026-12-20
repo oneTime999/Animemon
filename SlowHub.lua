@@ -16,7 +16,7 @@ local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
-local VERSION = "v2.6"
+local VERSION = "v2.7"
 local LocalPlayer = Players.LocalPlayer
 local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime")
 
@@ -655,6 +655,7 @@ end)
 local gyStatus, gyRuns, gyBP = "Off", 0, nil
 local raidOn = false
 local gyReset = false
+local gyEnd = 0
 pcall(function()
 	local RB = safeRequire(GameFolder.Client:FindFirstChild("RaidBattle"))
 	if type(RB) ~= "table" then return end
@@ -672,6 +673,7 @@ pcall(function()
 			if type(ev) == "table" and ev.t == "reward" and ev.raid == "ht_gyomei" then
 				gyRuns += 1
 				gyReset = true
+				gyEnd = os.clock()
 				if ev.treino and ev.treino.p then gyBP = ev.treino.p end
 			end
 		end)
@@ -800,6 +802,8 @@ task.spawn(function()
 			if painel("RaidPremio") then
 				gyStatus = "Prize"
 				click(botoes(painel("RaidPremio"), "Botao")[1])
+				gyReset = true
+				gyEnd = os.clock()
 			elseif painel("Golpes") or painel("Acoes") then
 				gyStatus = "Fighting (move " .. tostring(Config.GyomeiMove) .. ")"
 				acted = false
@@ -823,7 +827,7 @@ task.spawn(function()
 				click(botoes(painel("TREINOHASHIRA"), "Botao")[1]) -- PROVAS
 			elseif painel("Dialogo") then
 				acted = false -- o toque rápido acima cuida das falas
-			elseif raidOn or inBattle() then
+			elseif (raidOn and not (gyReset and os.clock() - gyEnd > 6)) or inBattle() then
 				acted = false
 			else
 				acted = false
@@ -840,8 +844,16 @@ task.spawn(function()
 						task.wait(1.5)
 					else
 						gyStatus = "Talking to Goto"
-						local acao = c and c:FindFirstChild("Touch") and c.Touch:FindFirstChild("Toque") and c.Touch.Toque:FindFirstChild("Acao")
-						if acao then click(acao) end
+						local acao = c and c:FindFirstChild("Acao", true)
+						if acao and acao:IsA("GuiButton") and vis(acao) then
+							local p = acao.AbsolutePosition + acao.AbsoluteSize / 2 + GuiService:GetGuiInset()
+							pcall(function()
+								VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
+								VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
+							end)
+						else
+							gyStatus = "Talk button not visible (stand next to Goto)"
+						end
 					end
 					lastAct = os.clock()
 					task.wait(1)
