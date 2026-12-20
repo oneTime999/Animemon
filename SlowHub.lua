@@ -738,18 +738,13 @@ task.spawn(function()
 	while alive do
 		if Config.AutoGyomei and (raidOn or painel("Dialogo")) and not (painel("Acoes") or painel("Golpes") or painel("Escolha")
 			or painel("ALUGUELUZUI") or painel("RaidPremio") or painel("ProvasTreino") or painel("TREINOHASHIRA")) then
-			local d = painel("Dialogo")
-			local b = d and (d:FindFirstChild("ToqueAvanca") or d:FindFirstChild("TextButton", true))
-			if b and vis(b) then
-				click(b)
-			elseif raidOn then
-				local cam = workspace.CurrentCamera
-				local size = cam and cam.ViewportSize or Vector2.new(800, 600)
-				pcall(function()
-					VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.3, 0, true, game, 0)
-					VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.3, 0, false, game, 0)
-				end)
-			end
+			-- mesmo toque do auto catch (clique de verdade na área do texto), que já funciona no jogo
+			local cam = workspace.CurrentCamera
+			local size = cam and cam.ViewportSize or Vector2.new(800, 600)
+			pcall(function()
+				VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.82, 0, true, game, 0)
+				VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.82, 0, false, game, 0)
+			end)
 			task.wait(0.12)
 		else
 			task.wait(0.25)
@@ -796,8 +791,7 @@ task.spawn(function()
 			elseif painel("TREINOHASHIRA") then
 				click(botoes(painel("TREINOHASHIRA"), "Botao")[1]) -- PROVAS
 			elseif painel("Dialogo") then
-				local d = painel("Dialogo")
-				click(d:FindFirstChild("ToqueAvanca") or d:FindFirstChild("TextButton", true))
+				acted = false -- o toque rápido acima cuida das falas
 			elseif raidOn or inBattle() then
 				acted = false
 			else
