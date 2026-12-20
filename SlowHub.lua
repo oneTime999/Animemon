@@ -16,7 +16,7 @@ local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
-local VERSION = "v2.4"
+local VERSION = "v2.5"
 local LocalPlayer = Players.LocalPlayer
 local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime")
 
@@ -736,20 +736,33 @@ local function painel(nome)
 	return (p and vis(p)) and p or nil
 end
 
--- pula as falas rápido durante a prova (só quando não tem botão de escolha na tela)
+-- Durante a prova: fica tocando SEMPRE no lugar do botão do golpe escolhido (Roxo = 2).
+-- Esse ponto também passa as falas e cai em cima do LUTAR, então um toque só faz tudo.
+local gyTap -- posição na tela do botão do golpe (aprendida quando ele aparece)
 task.spawn(function()
 	while alive do
-		local d = Config.AutoGyomei and painel("Dialogo")
-		if d and not (painel("Acoes") or painel("Golpes") or painel("Escolha") or painel("ALUGUELUZUI")
-			or painel("RaidPremio") or painel("ProvasTreino") or painel("TREINOHASHIRA")) then
-			-- só toca quando a caixa de fala está na tela, e no ALTO da tela (longe dos botões de golpe)
-			local cam = workspace.CurrentCamera
-			local size = cam and cam.ViewportSize or Vector2.new(800, 600)
+		if Config.AutoGyomei and (raidOn or painel("Dialogo") or painel("Acoes") or painel("Golpes"))
+			and not (painel("Escolha") or painel("ALUGUELUZUI") or painel("RaidPremio") or painel("ProvasTreino") or painel("TREINOHASHIRA")) then
+			local g = painel("Golpes")
+			if g then
+				local b = botoes(g, "Botao", 100)[tonumber(Config.GyomeiMove) or 2]
+				if b then gyTap = b.AbsolutePosition + b.AbsoluteSize / 2 + GuiService:GetGuiInset() end
+			end
+			local p = gyTap
+			if not p then
+				local a = painel("Acoes") and botoes(painel("Acoes"), "Botao")[1]
+				if a then p = a.AbsolutePosition + a.AbsoluteSize / 2 + GuiService:GetGuiInset() end
+			end
+			if not p then
+				local cam = workspace.CurrentCamera
+				local size = cam and cam.ViewportSize or Vector2.new(800, 600)
+				p = Vector2.new(size.X * 0.5, size.Y * 0.25)
+			end
 			pcall(function()
-				VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.25, 0, true, game, 0)
-				VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.25, 0, false, game, 0)
+				VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
+				VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
 			end)
-			task.wait(0.12)
+			task.wait(0.15)
 		else
 			task.wait(0.25)
 		end
@@ -769,13 +782,9 @@ task.spawn(function()
 			if painel("RaidPremio") then
 				gyStatus = "Prize"
 				click(botoes(painel("RaidPremio"), "Botao")[1])
-			elseif painel("Golpes") then
-				local list = botoes(painel("Golpes"), "Botao", 100)
-				gyStatus = "Move " .. tostring(Config.GyomeiMove)
-				click(list[tonumber(Config.GyomeiMove) or 2] or list[1])
-			elseif painel("Acoes") then
-				gyStatus = "FIGHT"
-				click(botoes(painel("Acoes"), "Botao")[1])
+			elseif painel("Golpes") or painel("Acoes") then
+				gyStatus = "Fighting (move " .. tostring(Config.GyomeiMove) .. ")"
+				acted = false
 			elseif painel("ALUGUELUZUI") then
 				p = painel("ALUGUELUZUI")
 				local pk = p:FindFirstChild("Aluguel" .. tostring(Config.GyomeiSlot), true)
