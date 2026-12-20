@@ -16,7 +16,7 @@ local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
-local VERSION = "v2.5"
+local VERSION = "v2.6"
 local LocalPlayer = Players.LocalPlayer
 local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime")
 
@@ -736,33 +736,51 @@ local function painel(nome)
 	return (p and vis(p)) and p or nil
 end
 
--- Durante a prova: fica tocando SEMPRE no lugar do botão do golpe escolhido (Roxo = 2).
--- Esse ponto também passa as falas e cai em cima do LUTAR, então um toque só faz tudo.
-local gyTap -- posição na tela do botão do golpe (aprendida quando ele aparece)
+-- Golpe pelo remote: quando o jogo manda a jogada da raid pro servidor, troca o golpe pelo escolhido
+-- (Roxo = 2). O resto da mensagem é o do próprio jogo. Assim qualquer golpe apertado vira o Roxo.
+pcall(function()
+	if not hookmetamethod or getgenv().__slowHubRaidHook then return end
+	getgenv().__slowHubRaidHook = true
+	local old
+	old = hookmetamethod(game, "__namecall", function(self, ...)
+		if Config.AutoGyomei and alive and getnamecallmethod() == "InvokeServer" and typeof(self) == "Instance" and self.Name == "AA_Raid" then
+			local args = { ... }
+			if args[1] == "act" and type(args[4]) == "table" and args[4].kind == "fight" then
+				args[4].slot = tonumber(Config.GyomeiMove) or 2
+				return old(self, table.unpack(args))
+			end
+		end
+		return old(self, ...)
+	end)
+end)
+
+-- Toques: só quando tem fala, LUTAR ou golpes na tela. Falas: toque no alto; LUTAR e golpe: no próprio botão.
 task.spawn(function()
 	while alive do
-		if Config.AutoGyomei and (raidOn or painel("Dialogo") or painel("Acoes") or painel("Golpes"))
-			and not (painel("Escolha") or painel("ALUGUELUZUI") or painel("RaidPremio") or painel("ProvasTreino") or painel("TREINOHASHIRA")) then
+		if Config.AutoGyomei and not (painel("Escolha") or painel("ALUGUELUZUI") or painel("RaidPremio")
+			or painel("ProvasTreino") or painel("TREINOHASHIRA")) then
+			local alvo
 			local g = painel("Golpes")
+			local a = painel("Acoes")
 			if g then
-				local b = botoes(g, "Botao", 100)[tonumber(Config.GyomeiMove) or 2]
-				if b then gyTap = b.AbsolutePosition + b.AbsoluteSize / 2 + GuiService:GetGuiInset() end
+				alvo = botoes(g, "Botao", 100)[tonumber(Config.GyomeiMove) or 2] or botoes(g, "Botao", 100)[1]
+			elseif a then
+				alvo = botoes(a, "Botao")[1]
 			end
-			local p = gyTap
-			if not p then
-				local a = painel("Acoes") and botoes(painel("Acoes"), "Botao")[1]
-				if a then p = a.AbsolutePosition + a.AbsoluteSize / 2 + GuiService:GetGuiInset() end
-			end
-			if not p then
+			if alvo then
+				click(alvo)
+				task.wait(0.35)
+			elseif painel("Dialogo") then
 				local cam = workspace.CurrentCamera
 				local size = cam and cam.ViewportSize or Vector2.new(800, 600)
-				p = Vector2.new(size.X * 0.5, size.Y * 0.25)
+				pcall(function()
+					VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.25, 0, true, game, 0)
+					VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.25, 0, false, game, 0)
+				end)
+				task.wait(0.15)
+			else
+				task.wait(0.2)
 			end
-			pcall(function()
-				VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
-				VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
-			end)
-			task.wait(0.15)
 		else
 			task.wait(0.25)
 		end
