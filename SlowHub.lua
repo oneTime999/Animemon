@@ -517,22 +517,22 @@ end
 
 ---------------------------------------------------------------- auto alpha
 -- Vai até o mato de cada Alpha, anda só dentro dele (se sair, volta), luta quando o Alpha aparece
--- e, quando a luta acaba, passa pro próximo mato. Os Alphas de horário só ficam ativos na janela do jogo.
+-- e, quando a luta acaba, passa pro próximo mato. Anda só nas casas onde o jogo sorteia encontro (zona A).
 local ALPHA_SPOTS = {
-	{ id = "rocklee", map = "route01", lv = 6, x1 = 5, y1 = 25, x2 = 14, y2 = 28, cx = 9, cy = 26 },
+	{ id = "rocklee", map = "route01", lv = 6, x1 = 5, y1 = 25, x2 = 13, y2 = 28, cx = 9, cy = 26 },
 	{ id = "nezuko", map = "route03", lv = 7, x1 = 19, y1 = 9, x2 = 27, y2 = 12, cx = 23, cy = 10 },
 	{ id = "koby", map = "route02", lv = 8, x1 = 10, y1 = 18, x2 = 12, y2 = 22, cx = 11, cy = 20 },
-	{ id = "gaara", map = "route05", lv = 14, x1 = 6, y1 = 15, x2 = 18, y2 = 16, cx = 12, cy = 16 },
-	{ id = "kisame", map = "sab_mangue", lv = 20, x1 = 10, y1 = 13, x2 = 19, y2 = 19, cx = 14, cy = 16 },
-	{ id = "kiba", map = "mata_sul", lv = 32, x1 = 29, y1 = 34, x2 = 35, y2 = 40, cx = 32, cy = 37 },
-	{ id = "bakugo", map = "hosu", lv = 33, x1 = 22, y1 = 16, x2 = 28, y2 = 22, cx = 25, cy = 19 },
-	{ id = "greed", map = "gruta_b1f", lv = 34, x1 = 14, y1 = 9, x2 = 20, y2 = 15, cx = 17, cy = 12 },
+	{ id = "gaara", map = "route05", lv = 14, x1 = 8, y1 = 15, x2 = 16, y2 = 16, cx = 12, cy = 16 },
+	{ id = "kisame", map = "sab_mangue", lv = 20, x1 = 10, y1 = 13, x2 = 18, y2 = 19, cx = 14, cy = 16 },
+	{ id = "kiba", map = "mata_sul", lv = 32, x1 = 28, y1 = 33, x2 = 36, y2 = 41, cx = 32, cy = 37 },
+	{ id = "bakugo", map = "hosu", lv = 33, x1 = 32, y1 = 14, x2 = 40, y2 = 16, cx = 36, cy = 15 },
+	{ id = "greed", map = "gruta_b1f", lv = 34, x1 = 10, y1 = 8, x2 = 18, y2 = 16, cx = 14, cy = 12 },
 	{ id = "hanami", map = "bosque_bruxas", lv = 36, x1 = 18, y1 = 6, x2 = 23, y2 = 7, cx = 20, cy = 7 },
-	{ id = "levi", map = "route09", lv = 45, x1 = 4, y1 = 15, x2 = 7, y2 = 17, cx = 5, cy = 16 },
+	{ id = "levi", map = "route09", lv = 45, x1 = 3, y1 = 28, x2 = 6, y2 = 30, cx = 4, cy = 29 },
 	{ id = "chad", map = "karakura", lv = 53, x1 = 40, y1 = 13, x2 = 44, y2 = 16, cx = 42, cy = 15 },
-	{ id = "kanao", map = "rukongai", lv = 56, x1 = 5, y1 = 29, x2 = 11, y2 = 35, cx = 8, cy = 32 },
+	{ id = "kanao", map = "rukongai", lv = 56, x1 = 4, y1 = 29, x2 = 12, y2 = 35, cx = 8, cy = 32 },
 	{ id = "reiner", map = "hm_dunas", lv = 61, x1 = 47, y1 = 9, x2 = 51, y2 = 12, cx = 49, cy = 10 },
-	{ id = "grimmjow", map = "menos_2", lv = 63, x1 = 26, y1 = 22, x2 = 37, y2 = 30, cx = 33, cy = 25 },
+	{ id = "grimmjow", map = "menos_2", lv = 63, x1 = 29, y1 = 22, x2 = 37, y2 = 30, cx = 33, cy = 25 },
 	{ id = "broly", map = "menos_fundo", lv = 90, x1 = 15, y1 = 6, x2 = 18, y2 = 12, cx = 17, cy = 9 },
 	{ id = "garp", map = "pz_trilha", lv = 82, x1 = 13, y1 = 31, x2 = 19, y2 = 35, cx = 16, cy = 33 },
 }
@@ -590,7 +590,7 @@ end
 local function alvos()
 	local list = {}
 	for _, s in ipairs(ALPHA_SPOTS) do
-		if (Config.AlphaTargets or {})[s.id] and (SEMPRE[s.id] or janelaAberta()) then list[#list + 1] = s end
+		if (Config.AlphaTargets or {})[s.id] then list[#list + 1] = s end
 	end
 	return list
 end
@@ -604,7 +604,7 @@ task.spawn(function()
 		else
 			local list = alvos()
 			if #list == 0 then
-				alphaStatus = janelaAberta() and "Pick at least one Alpha" or "Waiting for the Alpha window (12:00 / 20:00 BRT)"
+				alphaStatus = "Pick at least one Alpha"
 				task.wait(5)
 			else
 				idx = idx % #list + 1
