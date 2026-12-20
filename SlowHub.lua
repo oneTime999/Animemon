@@ -50,6 +50,10 @@ local Config = {
 	Orb = "orbe",
 	CatchIf = { pesos_treino = true },
 	FleeFrom = "chad",
+	AutoAlpha = false,
+	AlphaTargets = {},
+	AlphaFleeOthers = true,
+	AlphaWaitMin = 5,
 }
 pcall(function()
 	if isfile and isfile(CONFIG_FILE) then
@@ -221,7 +225,7 @@ end
 task.spawn(function()
 	local side = true
 	while alive do
-		if Config.AutoWalk and os.clock() >= pauseUntil and not (State and State.inBattle) then
+		if Config.AutoWalk and not Config.AutoAlpha and os.clock() >= pauseUntil and not (State and State.inBattle) then
 			local a, b = keys()
 			local key = side and a or b
 			press(key, true)
@@ -436,7 +440,7 @@ end
 -- skip battle text: tap the dialog area quickly while a battle is running
 task.spawn(function()
 	while alive do
-		if Config.AutoBattle and inBattle() then
+		if (Config.AutoBattle or Config.AutoAlpha) and inBattle() then
 			local cam = workspace.CurrentCamera
 			local size = cam and cam.ViewportSize or Vector2.new(800, 600)
 			local x, y = size.X * 0.5, size.Y * 0.82
@@ -451,6 +455,7 @@ task.spawn(function()
 	end
 end)
 
+local alphaBattle, alphaDone = false, nil
 local BattleUI = safeRequire(GameFolder.Client:FindFirstChild("BattleUI"))
 local originalChoose, originalFinish
 if type(BattleUI) == "table" then
@@ -460,7 +465,15 @@ if type(BattleUI) == "table" then
 	originalChoose = BattleUI.__slowHubOriginal.ChooseAction
 	originalFinish = BattleUI.__slowHubOriginal.Finish
 	BattleUI.ChooseAction = function(self, mon, bag, battle, ...)
-		if alive and Config.AutoBattle and battle and battle.wild then
+		if alive and Config.AutoAlpha and battle and battle.wild then
+			local foe = foeOf(battle)
+			if foe and foe.alpha then
+				alphaBattle = true
+			elseif Config.AlphaFleeOthers and not shouldCatch(foe) then
+				return { kind = "run" }
+			end
+		end
+		if alive and (Config.AutoBattle or Config.AutoAlpha) and battle and battle.wild then
 			local foe = foeOf(battle)
 			if shouldFlee(foe) and not shouldCatch(foe) then
 				battleStats.fled = (battleStats.fled or 0) + 1
@@ -482,6 +495,10 @@ if type(BattleUI) == "table" then
 		return originalChoose(self, mon, bag, battle, ...)
 	end
 	BattleUI.Finish = function(self, result, ...)
+		if alphaBattle then
+			alphaBattle = false
+			alphaDone = result
+		end
 		if alive and Config.AutoBattle then
 			if result == "win" then
 				battleStats.won += 1
@@ -496,6 +513,134 @@ if type(BattleUI) == "table" then
 		return originalFinish(self, result, ...)
 	end
 end
+
+
+---------------------------------------------------------------- auto alpha
+-- Vai até o mato de cada Alpha, anda só dentro dele (se sair, volta), luta quando o Alpha aparece
+-- e, quando a luta acaba, passa pro próximo mato. Os Alphas de horário só ficam ativos na janela do jogo.
+local ALPHA_SPOTS = {
+	{ id = "rocklee", map = "route01", lv = 6, x1 = 5, y1 = 25, x2 = 14, y2 = 28, cx = 9, cy = 26 },
+	{ id = "nezuko", map = "route03", lv = 7, x1 = 19, y1 = 9, x2 = 27, y2 = 12, cx = 23, cy = 10 },
+	{ id = "koby", map = "route02", lv = 8, x1 = 10, y1 = 18, x2 = 12, y2 = 22, cx = 11, cy = 20 },
+	{ id = "gaara", map = "route05", lv = 14, x1 = 6, y1 = 15, x2 = 18, y2 = 16, cx = 12, cy = 16 },
+	{ id = "kisame", map = "sab_mangue", lv = 20, x1 = 10, y1 = 13, x2 = 19, y2 = 19, cx = 14, cy = 16 },
+	{ id = "kiba", map = "mata_sul", lv = 32, x1 = 29, y1 = 34, x2 = 35, y2 = 40, cx = 32, cy = 37 },
+	{ id = "bakugo", map = "hosu", lv = 33, x1 = 22, y1 = 16, x2 = 28, y2 = 22, cx = 25, cy = 19 },
+	{ id = "greed", map = "gruta_b1f", lv = 34, x1 = 14, y1 = 9, x2 = 20, y2 = 15, cx = 17, cy = 12 },
+	{ id = "hanami", map = "bosque_bruxas", lv = 36, x1 = 18, y1 = 6, x2 = 23, y2 = 7, cx = 20, cy = 7 },
+	{ id = "levi", map = "route09", lv = 45, x1 = 4, y1 = 15, x2 = 7, y2 = 17, cx = 5, cy = 16 },
+	{ id = "chad", map = "karakura", lv = 53, x1 = 40, y1 = 13, x2 = 44, y2 = 16, cx = 42, cy = 15 },
+	{ id = "kanao", map = "rukongai", lv = 56, x1 = 5, y1 = 29, x2 = 11, y2 = 35, cx = 8, cy = 32 },
+	{ id = "reiner", map = "hm_dunas", lv = 61, x1 = 47, y1 = 9, x2 = 51, y2 = 12, cx = 49, cy = 10 },
+	{ id = "grimmjow", map = "menos_2", lv = 63, x1 = 26, y1 = 22, x2 = 37, y2 = 30, cx = 33, cy = 25 },
+	{ id = "broly", map = "menos_fundo", lv = 90, x1 = 15, y1 = 6, x2 = 18, y2 = 12, cx = 17, cy = 9 },
+	{ id = "garp", map = "pz_trilha", lv = 82, x1 = 13, y1 = 31, x2 = 19, y2 = 35, cx = 16, cy = 33 },
+}
+local Overworld = safeRequire(GameFolder.Client:FindFirstChild("Overworld", true))
+local Agenda = safeRequire(GameFolder:FindFirstChild("AlphaEnxameAgenda")) or {}
+local alphaStatus = "Off"
+local SEMPRE = { garp = true } -- Alphas que o jogo não põe na agenda de horário
+
+local function janelaAberta()
+	local horas = Agenda.HORAS_UTC or { 15, 23 }
+	local dur = tonumber(Agenda.DURACAO) or 3600
+	local now = os.time()
+	local h = tonumber(os.date("!%H", now)) * 3600 + tonumber(os.date("!%M", now)) * 60
+	for _, hh in pairs(horas) do
+		local ini = tonumber(hh) * 3600
+		if h >= ini and h < ini + dur then return true end
+	end
+	return false
+end
+
+local function warpTo(spot)
+	if not (Overworld and Overworld.warp) then return false end
+	return pcall(Overworld.warp, spot.map, spot.cx, spot.cy, "down")
+end
+
+local function noMato(spot)
+	local loc = State and State.location
+	if not loc or loc.map ~= spot.map then return false end
+	return loc.x >= spot.x1 - 1 and loc.x <= spot.x2 + 1 and loc.y >= spot.y1 - 1 and loc.y <= spot.y2 + 1
+end
+
+local function passo(spot)
+	local loc = State and State.location
+	if not loc then return end
+	local tx, ty = math.random(spot.x1, spot.x2), math.random(spot.y1, spot.y2)
+	local t0 = os.clock()
+	while alive and Config.AutoAlpha and not inBattle() and os.clock() - t0 < 2.5 do
+		loc = State.location
+		local dx, dy = tx - loc.x, ty - loc.y
+		if dx == 0 and dy == 0 then break end
+		local key
+		if math.abs(dx) >= math.abs(dy) then
+			key = dx > 0 and Enum.KeyCode.D or Enum.KeyCode.A
+		else
+			key = dy > 0 and Enum.KeyCode.S or Enum.KeyCode.W
+		end
+		press(key, true)
+		task.wait(Config.HoldTime or 0.1)
+		press(key, false)
+		task.wait(0.03)
+		if not noMato(spot) then break end
+	end
+end
+
+local function alvos()
+	local list = {}
+	for _, s in ipairs(ALPHA_SPOTS) do
+		if (Config.AlphaTargets or {})[s.id] and (SEMPRE[s.id] or janelaAberta()) then list[#list + 1] = s end
+	end
+	return list
+end
+
+task.spawn(function()
+	local idx, cooldown = 0, {}
+	while alive do
+		if not Config.AutoAlpha then
+			alphaStatus = "Off"
+			task.wait(1)
+		else
+			local list = alvos()
+			if #list == 0 then
+				alphaStatus = janelaAberta() and "Pick at least one Alpha" or "Waiting for the Alpha window (12:00 / 20:00 BRT)"
+				task.wait(5)
+			else
+				idx = idx % #list + 1
+				local spot = list[idx]
+				if (cooldown[spot.id] or 0) > os.time() then
+					task.wait(0.5)
+				else
+					while inBattle() and alive do task.wait(0.5) end
+					warpTo(spot)
+					task.wait(1)
+					alphaDone = nil
+					local fim = os.clock() + (tonumber(Config.AlphaWaitMin) or 5) * 60
+					while alive and Config.AutoAlpha and os.clock() < fim and not alphaDone do
+						if inBattle() then
+							alphaStatus = ("Battling at %s"):format(spot.id)
+							task.wait(0.5)
+						elseif not noMato(spot) then
+							alphaStatus = "Back to the grass: " .. spot.id
+							warpTo(spot)
+							task.wait(1)
+						else
+							alphaStatus = ("Hunting %s (%s) • %ds left"):format(spot.id, spot.map, math.floor(fim - os.clock()))
+							passo(spot)
+						end
+					end
+					if alphaDone then
+						-- respawn do jogo: 3 min se derrotado/fugiu, 8 min se capturado
+						cooldown[spot.id] = os.time() + (alphaDone == "caught" and 480 or 180)
+						alphaDone = nil
+					end
+					releaseAll()
+				end
+			end
+		end
+	end
+end)
 
 ---------------------------------------------------------------- auto reconnect
 local reconnecting = false
@@ -815,6 +960,63 @@ task.spawn(function()
 	end
 end)
 
+local alphaSection = stepsTab:AddSection("Auto Alpha")
+alphaSection:AddToggle("AutoAlpha", {
+	Title = "Auto Alpha",
+	Description = "Warps to each picked Alpha's grass, walks only inside it, fights the Alpha, then goes to the next one",
+	Default = Saved.AutoAlpha,
+}):OnChanged(function(value)
+	Config.AutoAlpha = value
+	if not value then releaseAll() end
+	saveConfig()
+end)
+alphaSection:AddDropdown("AlphaTargets", {
+	Title = "Alphas",
+	Values = (function()
+		local v = {}
+		for _, s in ipairs(ALPHA_SPOTS) do v[#v + 1] = s.id end
+		return v
+	end)(),
+	Multi = true,
+	Default = (function()
+		local list = {}
+		for key, on in pairs(Saved.AlphaTargets or {}) do
+			if on then list[#list + 1] = key end
+		end
+		return list
+	end)(),
+}):OnChanged(function(value)
+	if not loading then Config.AlphaTargets = value end
+	saveConfig()
+end)
+alphaSection:AddToggle("AlphaFleeOthers", {
+	Title = "Flee from non-Alphas",
+	Description = "Runs from every wild Animon that isn't an Alpha (unless a catch rule matches)",
+	Default = Saved.AlphaFleeOthers,
+}):OnChanged(function(value)
+	Config.AlphaFleeOthers = value
+	saveConfig()
+end)
+alphaSection:AddSlider("AlphaWaitMin", {
+	Title = "Minutes per grass",
+	Description = "How long to wait in each grass before trying the next one",
+	Default = Saved.AlphaWaitMin or 5, Min = 1, Max = 30, Rounding = 0,
+}):OnChanged(function(value)
+	Config.AlphaWaitMin = value
+	saveConfig()
+end)
+local alphaInfo = alphaSection:AddParagraph({ Title = "Alpha", Content = "-" })
+task.spawn(function()
+	local last
+	while alive do
+		if alphaStatus ~= last then
+			last = alphaStatus
+			pcall(function() alphaInfo:SetDesc(alphaStatus) end)
+		end
+		task.wait(1)
+	end
+end)
+
 walkSection:AddToggle("AntiAfk", { Title = "Anti-AFK", Default = Config.AntiAfk }):OnChanged(function(value)
 	Config.AntiAfk = value
 	saveConfig()
@@ -1044,6 +1246,7 @@ local function stop()
 	end
 	alive = false
 	Config.AutoWalk = false
+	Config.AutoAlpha = false
 	setWalking(false)
 	releaseAll()
 	setNoTextures(false)
