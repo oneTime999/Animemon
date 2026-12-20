@@ -16,7 +16,7 @@ local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
-local VERSION = "v2.7"
+local VERSION = "v2.8"
 local LocalPlayer = Players.LocalPlayer
 local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime")
 
@@ -695,25 +695,32 @@ local function vis(o)
 	end
 	return o ~= nil
 end
+local function realClick(b)
+	local p = b.AbsolutePosition + b.AbsoluteSize / 2 + GuiService:GetGuiInset()
+	pcall(function()
+		VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
+		VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
+	end)
+end
 local function click(b)
 	if not b then return false end
-	local done = false
+	local fired = false
 	if firesignal and getconnections then
 		for _, sig in ipairs({ b.Activated, b.MouseButton1Click }) do
 			local ok, cons = pcall(getconnections, sig)
 			if ok and cons and #cons > 0 then
 				pcall(firesignal, sig)
-				done = true
+				fired = true
 				break
 			end
 		end
 	end
-	if not done then
-		local inset = GuiService:GetGuiInset()
-		local p = b.AbsolutePosition + b.AbsoluteSize / 2 + inset
-		pcall(function()
-			VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
-			VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
+	if not fired then
+		realClick(b)
+	else
+		-- se o botão continuar na tela, o sinal não bastou: clique de verdade
+		task.delay(0.35, function()
+			if b.Parent and vis(b) then realClick(b) end
 		end)
 	end
 	return true
