@@ -16,7 +16,7 @@ local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
-local VERSION = "v2.1"
+local VERSION = "v2.2"
 local LocalPlayer = Players.LocalPlayer
 local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime")
 
@@ -811,17 +811,23 @@ task.spawn(function()
 						task.wait(1.5)
 					end
 					gyStatus = "Talking to Goto"
-					local acao = c and c:FindFirstChild("Touch") and c.Touch:FindFirstChild("Toque") and c.Touch.Toque:FindFirstChild("Acao")
-					if acao and vis(acao) then
-						local cam = workspace.CurrentCamera
-						local inset = GuiService:GetGuiInset()
-						local p = acao.AbsolutePosition + acao.AbsoluteSize / 2 + inset
-						pcall(function()
-							VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
-							VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
-						end)
+					-- botão FALAR/Ação da tela (no PC e no celular ele fica em lugares diferentes). Nunca aperta E: E é a montaria.
+					local acao
+					if c then
+						for _, o in ipairs(c:GetDescendants()) do
+							if o:IsA("GuiButton") and vis(o) then
+								local n = o:GetFullName()
+								if n:find("%.Acao$") or n:find("Falar") or n:find("Interag") or n:find("Talk") then
+									acao = o
+									break
+								end
+							end
+						end
+					end
+					if acao then
+						click(acao)
 					else
-						press(Enum.KeyCode.E, true); task.wait(0.05); press(Enum.KeyCode.E, false)
+						gyStatus = "Can't find the TALK button: stand next to Goto, facing him"
 					end
 					lastAct = os.clock()
 				end
