@@ -57,6 +57,7 @@ local Config = {
 	AutoGyomei = false,
 	GyomeiSlot = 2,
 	GyomeiMove = 2,
+	GyomeiWarp = false,
 }
 pcall(function()
 	if isfile and isfile(CONFIG_FILE) then
@@ -732,6 +733,30 @@ local function painel(nome)
 	return (p and vis(p)) and p or nil
 end
 
+-- pula as falas rápido durante a prova (só quando não tem botão de escolha na tela)
+task.spawn(function()
+	while alive do
+		if Config.AutoGyomei and (raidOn or painel("Dialogo")) and not (painel("Acoes") or painel("Golpes") or painel("Escolha")
+			or painel("ALUGUELUZUI") or painel("RaidPremio") or painel("ProvasTreino") or painel("TREINOHASHIRA")) then
+			local d = painel("Dialogo")
+			local b = d and (d:FindFirstChild("ToqueAvanca") or d:FindFirstChild("TextButton", true))
+			if b and vis(b) then
+				click(b)
+			elseif raidOn then
+				local cam = workspace.CurrentCamera
+				local size = cam and cam.ViewportSize or Vector2.new(800, 600)
+				pcall(function()
+					VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.3, 0, true, game, 0)
+					VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.3, 0, false, game, 0)
+				end)
+			end
+			task.wait(0.12)
+		else
+			task.wait(0.25)
+		end
+	end
+end)
+
 task.spawn(function()
 	local lastAct = 0
 	while alive do
@@ -780,7 +805,7 @@ task.spawn(function()
 				-- fora da raid: ir até o Goto e falar com ele
 				if os.clock() - lastAct > 3 then
 					local loc = State and State.location
-					if not loc or loc.map ~= "hashira_campo" or math.abs(loc.x - 56) + math.abs(loc.y - 21) > 1 then
+					if Config.GyomeiWarp and (not loc or loc.map ~= "hashira_campo" or math.abs(loc.x - 56) + math.abs(loc.y - 21) > 1) then
 						gyStatus = "Going to Goto"
 						pcall(function()
 							local OW = safeRequire(GameFolder.Client:FindFirstChild("Overworld", true))
@@ -797,6 +822,7 @@ task.spawn(function()
 						end
 					end
 					lastAct = os.clock()
+					task.wait(1)
 				end
 			end
 			task.wait(acted and 0.25 or 0.4)
@@ -1204,6 +1230,14 @@ gySection:AddDropdown("GyomeiMove", {
 	Default = tostring(Saved.GyomeiMove or 2),
 }):OnChanged(function(value)
 	Config.GyomeiMove = tonumber(value) or 2
+	saveConfig()
+end)
+gySection:AddToggle("GyomeiWarp", {
+	Title = "Teleport to Goto",
+	Description = "Off = talks to Goto from where you stand (stand facing him once). On = warps next to him first",
+	Default = Saved.GyomeiWarp,
+}):OnChanged(function(value)
+	Config.GyomeiWarp = value
 	saveConfig()
 end)
 local gyInfo = gySection:AddParagraph({ Title = "Gyomei", Content = "-" })
