@@ -54,6 +54,9 @@ local Config = {
 	AlphaTargets = {},
 	AlphaFleeOthers = true,
 	AlphaWaitMin = 5,
+	AutoGyomei = false,
+	GyomeiSlot = 2,
+	GyomeiMove = 2,
 }
 pcall(function()
 	if isfile and isfile(CONFIG_FILE) then
@@ -642,6 +645,165 @@ task.spawn(function()
 	end
 end)
 
+
+---------------------------------------------------------------- auto gyomei
+-- Prova do Gyomei em loop: fala com o Goto, PROVAS > Gyomei > Jogar > SIM, escolhe o Animon
+-- da posição escolhida do time, aperta LUTAR e o golpe escolhido, fecha o prêmio e repete.
+-- Aperta os botões da própria tela (não manda nada direto pro servidor).
+local gyStatus, gyRuns, gyBP = "Off", 0, nil
+local raidOn = false
+pcall(function()
+	local RB = safeRequire(GameFolder.Client:FindFirstChild("RaidBattle"))
+	if type(RB) ~= "table" then return end
+	RB.__slowHubOriginal = RB.__slowHubOriginal or { run = RB.run, onEvent = RB.onEvent }
+	local oRun, oEv = RB.__slowHubOriginal.run, RB.__slowHubOriginal.onEvent
+	RB.run = function(...)
+		raidOn = true
+		local r = table.pack(pcall(oRun, ...))
+		raidOn = false
+		if not r[1] then error(r[2], 0) end
+		return table.unpack(r, 2, r.n)
+	end
+	RB.onEvent = function(ev, ...)
+		pcall(function()
+			if type(ev) == "table" and ev.t == "reward" and ev.raid == "ht_gyomei" then
+				gyRuns += 1
+				if ev.treino and ev.treino.p then gyBP = ev.treino.p end
+			end
+		end)
+		return oEv(ev, ...)
+	end
+end)
+
+local function canvas()
+	local pg = LocalPlayer:FindFirstChild("PlayerGui")
+	local aa = pg and pg:FindFirstChild("AventuraAnime")
+	return aa and aa:FindFirstChild("Canvas")
+end
+local function vis(o)
+	local x = o
+	while x and not x:IsA("PlayerGui") do
+		if x:IsA("GuiObject") and not x.Visible then return false end
+		if x:IsA("LayerCollector") and not x.Enabled then return false end
+		x = x.Parent
+	end
+	return o ~= nil
+end
+local function click(b)
+	if not b then return false end
+	local done = false
+	if firesignal and getconnections then
+		for _, sig in ipairs({ b.Activated, b.MouseButton1Click }) do
+			local ok, cons = pcall(getconnections, sig)
+			if ok and cons and #cons > 0 then
+				pcall(firesignal, sig)
+				done = true
+				break
+			end
+		end
+	end
+	if not done then
+		local inset = GuiService:GetGuiInset()
+		local p = b.AbsolutePosition + b.AbsoluteSize / 2 + inset
+		pcall(function()
+			VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
+			VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
+		end)
+	end
+	return true
+end
+-- botões visíveis com o nome pedido dentro de "pai", em ordem de leitura (linha, depois coluna)
+local function botoes(pai, nome, minW)
+	local out = {}
+	if not pai then return out end
+	for _, o in ipairs(pai:GetDescendants()) do
+		if o:IsA("GuiButton") and o.Name == nome and vis(o) and o.AbsoluteSize.X >= (minW or 0) then out[#out + 1] = o end
+	end
+	table.sort(out, function(a, b)
+		if math.abs(a.AbsolutePosition.Y - b.AbsolutePosition.Y) > 8 then return a.AbsolutePosition.Y < b.AbsolutePosition.Y end
+		return a.AbsolutePosition.X < b.AbsolutePosition.X
+	end)
+	return out
+end
+local function painel(nome)
+	local c = canvas()
+	local dlg = c and c:FindFirstChild("Dialog")
+	local p = dlg and dlg:FindFirstChild(nome)
+	return (p and vis(p)) and p or nil
+end
+
+task.spawn(function()
+	local lastAct = 0
+	while alive do
+		if not Config.AutoGyomei then
+			gyStatus = "Off"
+			task.wait(1)
+		else
+			local c = canvas()
+			local acted = true
+			local p
+			if painel("RaidPremio") then
+				gyStatus = "Prize"
+				click(botoes(painel("RaidPremio"), "Botao")[1])
+			elseif painel("Golpes") then
+				local list = botoes(painel("Golpes"), "Botao", 100)
+				gyStatus = "Move " .. tostring(Config.GyomeiMove)
+				click(list[tonumber(Config.GyomeiMove) or 2] or list[1])
+			elseif painel("Acoes") then
+				gyStatus = "FIGHT"
+				click(botoes(painel("Acoes"), "Botao")[1])
+			elseif painel("ALUGUELUZUI") then
+				p = painel("ALUGUELUZUI")
+				local pk = p:FindFirstChild("Aluguel" .. tostring(Config.GyomeiSlot), true)
+				gyStatus = "Picking team slot " .. tostring(Config.GyomeiSlot)
+				click(pk)
+				task.wait(0.4)
+				local ok = p:FindFirstChild("Botao", true)
+				if ok and vis(ok) then click(ok) end
+			elseif painel("Escolha") then
+				click(botoes(painel("Escolha"), "Botao")[1]) -- SIM
+			elseif painel("ProvasTreino") then
+				p = painel("ProvasTreino")
+				local j = p:FindFirstChild("Prova_gyomei", true)
+				j = j and j:FindFirstChild("Jogar")
+				gyStatus = "Starting Gyomei"
+				click(j)
+			elseif painel("TREINOHASHIRA") then
+				click(botoes(painel("TREINOHASHIRA"), "Botao")[1]) -- PROVAS
+			elseif painel("Dialogo") then
+				local d = painel("Dialogo")
+				click(d:FindFirstChild("ToqueAvanca") or d:FindFirstChild("TextButton", true))
+			elseif raidOn or inBattle() then
+				acted = false
+			else
+				acted = false
+				-- fora da raid: ir até o Goto e falar com ele
+				if os.clock() - lastAct > 3 then
+					local loc = State and State.location
+					if not loc or loc.map ~= "hashira_campo" or math.abs(loc.x - 56) + math.abs(loc.y - 21) > 1 then
+						gyStatus = "Going to Goto"
+						pcall(function()
+							local OW = safeRequire(GameFolder.Client:FindFirstChild("Overworld", true))
+							OW.warp("hashira_campo", 56, 21, "up")
+						end)
+						task.wait(1.5)
+					else
+						gyStatus = "Talking to Goto"
+						local acao = c and c:FindFirstChild("Touch") and c.Touch:FindFirstChild("Toque") and c.Touch.Toque:FindFirstChild("Acao")
+						if acao then
+							click(acao)
+						else
+							press(Enum.KeyCode.E, true); task.wait(0.05); press(Enum.KeyCode.E, false)
+						end
+					end
+					lastAct = os.clock()
+				end
+			end
+			task.wait(acted and 0.25 or 0.4)
+		end
+	end
+end)
+
 ---------------------------------------------------------------- auto reconnect
 local reconnecting = false
 local function queueSelf()
@@ -1017,6 +1179,46 @@ task.spawn(function()
 	end
 end)
 
+local gySection = stepsTab:AddSection("Auto Gyomei (Hashira trial)")
+gySection:AddToggle("AutoGyomei", {
+	Title = "Auto Gyomei",
+	Description = "Talks to Goto, starts the Gyomei trial, picks your Animon, uses the chosen move, repeats",
+	Default = Saved.AutoGyomei,
+}):OnChanged(function(value)
+	Config.AutoGyomei = value
+	saveConfig()
+end)
+gySection:AddDropdown("GyomeiSlot", {
+	Title = "Team slot to send",
+	Description = "Position in your team (Gojo = 2 in your team)",
+	Values = { "1", "2", "3", "4", "5", "6" },
+	Default = tostring(Saved.GyomeiSlot or 2),
+}):OnChanged(function(value)
+	Config.GyomeiSlot = tonumber(value) or 2
+	saveConfig()
+end)
+gySection:AddDropdown("GyomeiMove", {
+	Title = "Move",
+	Description = "Move button to press every turn (Hollow Purple = 2)",
+	Values = { "1", "2", "3", "4" },
+	Default = tostring(Saved.GyomeiMove or 2),
+}):OnChanged(function(value)
+	Config.GyomeiMove = tonumber(value) or 2
+	saveConfig()
+end)
+local gyInfo = gySection:AddParagraph({ Title = "Gyomei", Content = "-" })
+task.spawn(function()
+	local last
+	while alive do
+		local t = ("%s • Trials: %d%s"):format(gyStatus, gyRuns, gyBP and (" • BP: " .. tostring(gyBP)) or "")
+		if t ~= last then
+			last = t
+			pcall(function() gyInfo:SetDesc(t) end)
+		end
+		task.wait(1)
+	end
+end)
+
 walkSection:AddToggle("AntiAfk", { Title = "Anti-AFK", Default = Config.AntiAfk }):OnChanged(function(value)
 	Config.AntiAfk = value
 	saveConfig()
@@ -1247,11 +1449,16 @@ local function stop()
 	alive = false
 	Config.AutoWalk = false
 	Config.AutoAlpha = false
+	Config.AutoGyomei = false
 	setWalking(false)
 	releaseAll()
 	setNoTextures(false)
 	setLowGraphics(false)
 	set3D(true)
+	pcall(function()
+		local RB = require(GameFolder.Client.RaidBattle)
+		if RB.__slowHubOriginal then RB.run = RB.__slowHubOriginal.run; RB.onEvent = RB.__slowHubOriginal.onEvent end
+	end)
 	if type(BattleUI) == "table" and BattleUI.__slowHubOriginal then
 		BattleUI.ChooseAction = BattleUI.__slowHubOriginal.ChooseAction
 		BattleUI.Finish = BattleUI.__slowHubOriginal.Finish
