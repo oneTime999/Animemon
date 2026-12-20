@@ -16,7 +16,7 @@ local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
-local VERSION = "v2.8"
+local VERSION = "v2.9"
 local LocalPlayer = Players.LocalPlayer
 local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime")
 
@@ -656,6 +656,7 @@ local gyStatus, gyRuns, gyBP = "Off", 0, nil
 local raidOn = false
 local gyReset = false
 local gyEnd = 0
+local gyWarps = 0
 pcall(function()
 	local RB = safeRequire(GameFolder.Client:FindFirstChild("RaidBattle"))
 	if type(RB) ~= "table" then return end
@@ -749,13 +750,14 @@ end
 -- (Roxo = 2). O resto da mensagem é o do próprio jogo. Assim qualquer golpe apertado vira o Roxo.
 pcall(function()
 	if not hookmetamethod or getgenv().__slowHubRaidHook then return end
-	getgenv().__slowHubRaidHook = true
+	getgenv().__slowHubRaidHook = true -- o gancho fica um só; o golpe vem de getgenv().__slowHubGyMove (atualizado pelo hub ativo)
 	local old
 	old = hookmetamethod(game, "__namecall", function(self, ...)
-		if Config.AutoGyomei and alive and getnamecallmethod() == "InvokeServer" and typeof(self) == "Instance" and self.Name == "AA_Raid" then
+		local mv = getgenv().__slowHubGyMove
+		if mv and getnamecallmethod() == "InvokeServer" and typeof(self) == "Instance" and self.Name == "AA_Raid" then
 			local args = { ... }
 			if args[1] == "act" and type(args[4]) == "table" and args[4].kind == "fight" then
-				args[4].slot = tonumber(Config.GyomeiMove) or 2
+				args[4].slot = mv
 				return old(self, table.unpack(args))
 			end
 		end
@@ -797,8 +799,18 @@ task.spawn(function()
 end)
 
 task.spawn(function()
-	local lastAct = 0
 	while alive do
+		getgenv().__slowHubGyMove = Config.AutoGyomei and (tonumber(Config.GyomeiMove) or 2) or nil
+		task.wait(0.5)
+	end
+	getgenv().__slowHubGyMove = nil
+end)
+
+task.spawn(function()
+	local lastAct = 0
+	local lastStatus
+	while alive do
+		if gyStatus ~= lastStatus then lastStatus = gyStatus; print("[SlowHub Gyomei] " .. gyStatus) end
 		if not Config.AutoGyomei then
 			gyStatus = "Off"
 			task.wait(1)
@@ -819,9 +831,7 @@ task.spawn(function()
 				local pk = p:FindFirstChild("Aluguel" .. tostring(Config.GyomeiSlot), true)
 				gyStatus = "Picking team slot " .. tostring(Config.GyomeiSlot)
 				click(pk)
-				task.wait(0.4)
-				local ok = p:FindFirstChild("Botao", true)
-				if ok and vis(ok) then click(ok) end
+				task.wait(1)
 			elseif painel("Escolha") then
 				click(botoes(painel("Escolha"), "Botao")[1]) -- SIM
 			elseif painel("ProvasTreino") then
@@ -841,8 +851,9 @@ task.spawn(function()
 				-- fora da raid: ir até o Goto e falar com ele
 				if os.clock() - lastAct > 3 then
 					local loc = State and State.location
-					if gyReset or Config.GyomeiWarp and (not loc or loc.map ~= "hashira_campo" or math.abs(loc.x - 56) + math.abs(loc.y - 21) > 1) then
-						gyReset = false
+					local longe = not loc or loc.map ~= "hashira_campo" or math.abs(loc.x - 56) + math.abs(loc.y - 21) > 0
+					if (gyReset or Config.GyomeiWarp) and longe and gyWarps < 2 then
+						gyWarps += 1
 						gyStatus = "Going to Goto"
 						pcall(function()
 							local OW = safeRequire(GameFolder.Client:FindFirstChild("Overworld", true))
@@ -850,6 +861,11 @@ task.spawn(function()
 						end)
 						task.wait(1.5)
 					else
+						gyReset = false
+						gyWarps = 0
+						-- vira pro Goto (ele fica logo acima): um toque curto pra cima só gira o boneco
+						press(Enum.KeyCode.W, true); task.wait(0.06); press(Enum.KeyCode.W, false)
+						task.wait(0.3)
 						gyStatus = "Talking to Goto"
 						local acao = c and c:FindFirstChild("Acao", true)
 						if acao and acao:IsA("GuiButton") and vis(acao) then
