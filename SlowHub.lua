@@ -2,8 +2,13 @@
 -- Auto Walk (daycare steps), Auto Battle (EV farm), Auto Alpha, Auto Gyomei (Hashira trial),
 -- anti-AFK, auto reconnect, Discord reports and low graphics.
 
-local VERSION = "v3.2"
+local VERSION = "v3.3"
 local CHANGES = table.concat({
+	"v3.3",
+	"• While every picked Alpha is respawning, Auto Walk keeps making daycare steps.",
+	"• Discord alert when an Alpha is beaten or caught; Alpha count in the reports.",
+	"• Auto reload on the next server happens once per session and only with Auto Reconnect on.",
+	"• Goto's talk button is found by its exact place on screen.",
 	"v3.2",
 	"• Auto Alpha waits the real respawn before going back to an Alpha it beat (30 min, 2 h if caught;",
 	"  3 min / 8 min during the Alpha Swarm hours) and hunts the other picked Alphas meanwhile.",
@@ -332,8 +337,9 @@ local function setWalking(on)
 end
 
 -- Auto Walk only runs when nothing else is driving the character
+local alphaWaiting = false -- Auto Alpha is only waiting for respawns: walking is free again
 local function walkAllowed()
-	return Config.AutoWalk and not Config.AutoAlpha and not Config.AutoGyomei and not raid.on
+	return Config.AutoWalk and (not Config.AutoAlpha or alphaWaiting) and not Config.AutoGyomei and not raid.on
 		and os.clock() >= pauseUntil and not inBattle()
 end
 
@@ -388,7 +394,7 @@ task.spawn(function()
 end)
 
 ---------------------------------------------------------------- counters (shown in the UI and in the webhook)
-local battleStats = { won = 0, caught = 0, fled = 0, threw = false, lastFoe = "" }
+local battleStats = { won = 0, caught = 0, fled = 0, threw = false, lastFoe = "", alphaWon = 0, alphaCaught = 0 }
 local gy = { status = "Off", runs = 0, bp = nil, merit = 0, startAt = -1e9, fails = 0, menus = false, pending = false, reason = "" }
 
 ---------------------------------------------------------------- webhook
@@ -422,6 +428,9 @@ local function sendWebhook(title, color, warning)
 	local extra = {}
 	if battleStats.won + battleStats.caught + battleStats.fled > 0 then
 		extra[#extra + 1] = ("⚔ Battles: %d won • %d caught • %d fled"):format(battleStats.won, battleStats.caught, battleStats.fled)
+	end
+	if battleStats.alphaWon + battleStats.alphaCaught > 0 then
+		extra[#extra + 1] = ("🦖 Alphas: %d beaten • %d caught"):format(battleStats.alphaWon, battleStats.alphaCaught)
 	end
 	if gy.runs > 0 then
 		extra[#extra + 1] = ("🪨 Gyomei: %d trials%s"):format(gy.runs, gy.bp and (" • BP " .. fmt(gy.bp)) or "")
@@ -650,7 +659,7 @@ task.spawn(function()
 	end
 end)
 
-local alphaBattle, alphaDone = false, nil
+local alphaBattle, alphaDone, alphaFoe = false, nil, "?"
 local BattleUI = safeRequire(GameFolder.Client:FindFirstChild("BattleUI"))
 if type(BattleUI) == "table" then
 	-- keep the game's own functions, so running the hub again never stacks wrappers
@@ -664,6 +673,7 @@ if type(BattleUI) == "table" then
 			if Config.AutoAlpha then
 				if foe and foe.alpha then
 					alphaBattle = true
+					alphaFoe = speciesName(foe.species)
 				elseif Config.AlphaFleeOthers and not shouldCatch(foe) then
 					battleStats.fled = battleStats.fled + 1
 					return { kind = "run" }
@@ -691,6 +701,16 @@ if type(BattleUI) == "table" then
 		if alphaBattle then
 			alphaBattle = false
 			alphaDone = result or "done"
+			if result == "win" or result == "caught" then
+				if result == "win" then
+					battleStats.alphaWon = battleStats.alphaWon + 1
+				else
+					battleStats.alphaCaught = battleStats.alphaCaught + 1
+				end
+				if Config.WebhookEnabled and Config.WebhookAlerts then
+					task.spawn(sendWebhook, ("🦖 Alpha %s %s"):format(alphaFoe, result == "win" and "beaten" or "caught"), 15844367)
+				end
+			end
 		end
 		if alive and (Config.AutoBattle or Config.AutoAlpha) then
 			if result == "win" then
@@ -895,6 +915,9 @@ task.spawn(function()
 				list[#list + 1] = s
 			end
 		end
+		if not (Config.AutoAlpha and alphaWaiting) then
+			alphaWaiting = false
+		end
 		if not Config.AutoAlpha then
 			alphaStatus = "Off"
 			task.wait(1)
@@ -919,9 +942,13 @@ task.spawn(function()
 				end
 				if soonest > 0 then
 					alphaStatus = ("Respawning • next in %s"):format(duration(soonest))
+						.. (Config.AutoWalk and " • walking for steps meanwhile" or "")
+					alphaWaiting = true
 					task.wait(1)
 				end
 			else
+				alphaWaiting = false
+				releaseAll()
 				alphaStatus = "Going to " .. spot.id .. " (" .. spot.map .. ")"
 				warpTo(spot.map, spot.cx, spot.cy, "down")
 				alphaDone = nil
@@ -1221,7 +1248,9 @@ local function talkToGoto()
 		task.wait(0.3)
 	end
 	local c = canvas()
-	local talk = c and c:FindFirstChild("Acao", true)
+	local touch = c and c:FindFirstChild("Touch")
+	local talk = touch and touch:FindFirstChild("Toque") and touch.Toque:FindFirstChild("Acao")
+	talk = talk or (c and c:FindFirstChild("Acao", true))
 	if talk and talk:IsA("GuiButton") and visible(talk) then
 		gy.status = "Talking to Goto"
 		realClick(talk)
@@ -1324,9 +1353,10 @@ end)
 local reconnecting = false
 local function queueSelf()
 	local queue = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
-	if not queue then
+	if not queue or genv.__slowHubQueued then
 		return
 	end
+	genv.__slowHubQueued = true
 	local hook = WEBHOOK_URL ~= "" and ("getgenv().AnimemonWebhook = %q\n"):format(WEBHOOK_URL) or ""
 	pcall(queue, hook .. ("loadstring(game:HttpGet(%q))()"):format(SCRIPT_URL))
 end
@@ -1818,7 +1848,7 @@ hookSection:AddSlider("WebhookInterval", {
 end)
 hookSection:AddToggle("WebhookAlerts", {
 	Title = "Alerts",
-	Description = "Stuck walking and disconnects",
+	Description = "Stuck walking, disconnects and Alphas beaten or caught",
 	Default = Config.WebhookAlerts,
 }):OnChanged(function(value)
 	Config.WebhookAlerts = value
@@ -1848,8 +1878,11 @@ for _, key in ipairs({ "LowGraphics", "No3D", "AutoWalk" }) do
 		end)
 	end
 end
+Config.NoTextures = false -- textures are never removed by themselves on load (heavy), keep the saved option honest
 saveConfig()
-queueSelf()
+if Config.AutoReconnect then
+	queueSelf()
+end
 
 Fluent:Notify({ Title = "Slow Hub " .. VERSION, Content = "Animemon loaded!", Duration = 4 })
 print("[SlowHub] " .. VERSION .. " loaded")
