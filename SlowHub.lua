@@ -1,8 +1,22 @@
 -- Slow Hub | Animemon  -  by onetime.999
--- Auto steps (daycare) with anti-AFK, Discord reports and low graphics.
+-- Auto Walk (daycare steps), Auto Battle (EV farm), Auto Alpha, Auto Gyomei (Hashira trial),
+-- anti-AFK, auto reconnect, Discord reports and low graphics.
 
-if getgenv and getgenv().SlowHubAnimemonStop then
-	pcall(getgenv().SlowHubAnimemonStop)
+local VERSION = "v3.0"
+local CHANGES = table.concat({
+	"v3.0",
+	"• Auto Gyomei starts the trial with the same server call the game uses after SIM (no more talking to Goto).",
+	"  If the server refuses 3 times, it goes back to the menu route by itself.",
+	"• Teleports inside the same map now really move you (Auto Alpha and Gyomei used to get stuck).",
+	"• Auto Walk pauses while Auto Alpha or Auto Gyomei are on; Auto Alpha pauses while Auto Gyomei is on.",
+	"• Battle text skipper no longer taps during raids (it could hit the wrong button).",
+	"• Auto Battle 'Auto' move = strongest move against that wild Animon (power, accuracy, STAB, type).",
+	"• Tabs split: Steps, Battle, Gyomei, Performance, Webhook.",
+}, "\n")
+
+local genv = (getgenv and getgenv()) or _G
+if genv.SlowHubAnimemonStop then
+	pcall(genv.SlowHubAnimemonStop)
 end
 
 local Players = game:GetService("Players")
@@ -16,14 +30,17 @@ local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
-local VERSION = "v2.9"
 local LocalPlayer = Players.LocalPlayer
 local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime")
 
-local WEBHOOK_URL = (getgenv and getgenv().AnimemonWebhook) or ""
+local WEBHOOK_URL = genv.AnimemonWebhook or ""
 local FLUENT_URL = "https://raw.githubusercontent.com/oneTime999/PcdFnlBossUI/main/main.lua"
 local CONFIG_FILE = "SlowHub_Animemon.json"
 local SCRIPT_URL = "https://raw.githubusercontent.com/oneTime999/Animemon/main/SlowHub.lua"
+
+-- shared between hub runs (the raid hook is installed only once per game session)
+local Shared = genv.__slowHubShared or {}
+genv.__slowHubShared = Shared
 
 local alive = true
 local connections = {}
@@ -58,7 +75,7 @@ local Config = {
 	AutoGyomei = false,
 	GyomeiSlot = 2,
 	GyomeiMove = 2,
-	GyomeiWarp = false,
+	GyomeiMenus = false,
 }
 pcall(function()
 	if isfile and isfile(CONFIG_FILE) then
@@ -87,6 +104,9 @@ end
 
 ---------------------------------------------------------------- game data
 local function safeRequire(module)
+	if not module then
+		return nil
+	end
 	local result, done = nil, false
 	task.spawn(function()
 		local ok, value = pcall(require, module)
@@ -97,17 +117,19 @@ local function safeRequire(module)
 	end)
 	local waited = 0
 	while not done and waited < 15 do
-		waited += task.wait(0.1)
+		waited = waited + task.wait(0.1)
 	end
 	return result
 end
 
 local GameData = safeRequire(GameFolder:WaitForChild("Data")) or {}
 local Species = GameData.Species or {}
+local Moves = GameData.Moves or {}
 
+-- the game's live save/state table (location, party, daycare, inBattle...)
 local State
 pcall(function()
-	local chapter = safeRequire(GameFolder.Client.Capitulo1)
+	local chapter = safeRequire(GameFolder.Client:FindFirstChild("Capitulo1"))
 	local getUpvalues = (debug and debug.getupvalues) or getupvalues
 	for _, value in pairs(getUpvalues(chapter.A3.crecheStep)) do
 		if typeof(value) == "table" and typeof(rawget(value, "flags")) == "table" then
@@ -115,6 +137,17 @@ pcall(function()
 		end
 	end
 end)
+
+local function location()
+	return State and State.location
+end
+
+local function inBattle()
+	return State and State.inBattle and true or false
+end
+
+-- raid state (filled by the RaidBattle hook further down)
+local raid = { on = false, id = nil, startedAt = 0, endedAt = 0 }
 
 local function daycareMons()
 	local daycare = State and State.flags and State.flags.a3_creche
@@ -156,7 +189,7 @@ local function monInfo(slot)
 	local total = exp + steps
 	local projected = level
 	while projected < MAX_LEVEL and expFor(growth, projected + 1) <= total do
-		projected += 1
+		projected = projected + 1
 	end
 	local missing = projected < MAX_LEVEL and (expFor(growth, projected + 1) - total) or 0
 	return {
@@ -186,6 +219,83 @@ local function duration(seconds)
 	return ("%dm %02ds"):format(m, seconds % 60)
 end
 
+---------------------------------------------------------------- input helpers
+local function press(key, down)
+	pcall(function()
+		VirtualInputManager:SendKeyEvent(down, key, false, game)
+	end)
+end
+
+local function tapKey(key, hold)
+	press(key, true)
+	task.wait(hold or 0.06)
+	press(key, false)
+end
+
+local function releaseAll()
+	for _, key in ipairs({ Enum.KeyCode.A, Enum.KeyCode.D, Enum.KeyCode.W, Enum.KeyCode.S }) do
+		press(key, false)
+	end
+end
+
+local function tapScreen(fx, fy)
+	local cam = workspace.CurrentCamera
+	local size = cam and cam.ViewportSize or Vector2.new(800, 600)
+	local x, y = size.X * fx, size.Y * fy
+	pcall(function()
+		VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+		VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+	end)
+end
+
+---------------------------------------------------------------- teleport
+-- Uses the game's own warp. Inside the same map the game's warp does nothing,
+-- so in that case the character is moved straight to the tile (same as the tp scripts).
+local Overworld = safeRequire(GameFolder.Client:FindFirstChild("Overworld", true))
+local Overworld3D = safeRequire(GameFolder.Client:FindFirstChild("Overworld3D", true))
+
+local function warpTo(map, x, y, dir)
+	local loc = location()
+	if not loc then
+		return false
+	end
+	if loc.map == map and loc.x == x and loc.y == y then
+		return true
+	end
+	if Overworld and Overworld.warp then
+		pcall(Overworld.warp, map, x, y, dir or "down")
+	end
+	local waited = 0
+	while alive and waited < 8 do
+		loc = location()
+		if loc and loc.map == map and (loc.x ~= nil) then
+			break
+		end
+		waited = waited + task.wait(0.2)
+	end
+	task.wait(0.4)
+	loc = location()
+	if not loc or loc.map ~= map then
+		return false
+	end
+	if loc.x == x and loc.y == y then
+		return true
+	end
+	-- same map: move the character to the tile ourselves
+	local origin = Overworld3D and Overworld3D.ORIGIN and Overworld3D.ORIGIN[map]
+	local char = LocalPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if origin and hrp then
+		loc.x, loc.y = x, y
+		if dir then
+			loc.dir = dir
+		end
+		hrp.CFrame = CFrame.new(origin.X + x * 4 + 2, hrp.Position.Y, origin.Z + y * 4 + 2)
+		return true
+	end
+	return false
+end
+
 ---------------------------------------------------------------- auto walk
 local walkStart, walkAccumulated = nil, 0
 local pauseUntil = 0
@@ -205,18 +315,6 @@ local function keys()
 	return Enum.KeyCode.S, Enum.KeyCode.W
 end
 
-local function press(key, down)
-	pcall(function()
-		VirtualInputManager:SendKeyEvent(down, key, false, game)
-	end)
-end
-
-local function releaseAll()
-	for _, key in ipairs({ Enum.KeyCode.A, Enum.KeyCode.D, Enum.KeyCode.W, Enum.KeyCode.S }) do
-		press(key, false)
-	end
-end
-
 local function setWalking(on)
 	if on and not walkStart then
 		walkStart = os.clock()
@@ -227,16 +325,22 @@ local function setWalking(on)
 	end
 end
 
+-- Auto Walk only runs when nothing else is driving the character
+local function walkAllowed()
+	return Config.AutoWalk and not Config.AutoAlpha and not Config.AutoGyomei and not raid.on
+		and os.clock() >= pauseUntil and not inBattle()
+end
+
 task.spawn(function()
 	local side = true
 	while alive do
-		if Config.AutoWalk and not Config.AutoAlpha and os.clock() >= pauseUntil and not (State and State.inBattle) then
+		if walkAllowed() then
 			local a, b = keys()
 			local key = side and a or b
 			press(key, true)
 			local held, target = 0, Config.HoldTime * (0.9 + math.random() * 0.2)
-			while held < target and alive and Config.AutoWalk and os.clock() >= pauseUntil and not (State and State.inBattle) do
-				held += task.wait(0.05)
+			while held < target and alive and walkAllowed() do
+				held = held + task.wait(0.05)
 			end
 			press(key, false)
 			side = not side
@@ -253,7 +357,7 @@ track(LocalPlayer.Idled:Connect(function()
 	if not Config.AntiAfk then
 		return
 	end
-	antiAfkCount += 1
+	antiAfkCount = antiAfkCount + 1
 	pcall(function()
 		VirtualUser:CaptureController()
 		VirtualUser:ClickButton2(Vector2.new())
@@ -277,14 +381,13 @@ task.spawn(function()
 	end
 end)
 
+---------------------------------------------------------------- counters (shown in the UI and in the webhook)
+local battleStats = { won = 0, caught = 0, fled = 0, threw = false, lastFoe = "" }
+local gy = { status = "Off", runs = 0, bp = nil, merit = 0, startAt = -1e9, fails = 0, menus = false, pending = false, reason = "" }
+
 ---------------------------------------------------------------- webhook
 local httpRequest = (syn and syn.request) or (http and http.request) or http_request or request
 local lastWebhook = "Waiting"
-
-local function progressBar(fraction)
-	local filled = math.floor(math.clamp(fraction, 0, 1) * 12 + 0.5)
-	return string.rep("▰", filled) .. string.rep("▱", 12 - filled)
-end
 
 local function sendWebhook(title, color, warning)
 	if WEBHOOK_URL == "" then
@@ -310,12 +413,20 @@ local function sendWebhook(title, color, warning)
 	if #fields == 0 then
 		fields[1] = { name = "Daycare", value = "No Animon in the daycare." }
 	end
+	local extra = {}
+	if battleStats.won + battleStats.caught + battleStats.fled > 0 then
+		extra[#extra + 1] = ("⚔ Battles: %d won • %d caught • %d fled"):format(battleStats.won, battleStats.caught, battleStats.fled)
+	end
+	if gy.runs > 0 then
+		extra[#extra + 1] = ("🪨 Gyomei: %d trials%s"):format(gy.runs, gy.bp and (" • BP " .. fmt(gy.bp)) or "")
+	end
 	fields[#fields + 1] = {
 		name = "Session",
 		inline = false,
-		value = ("⏱ **%s** walking • 👣 **%s** steps • ⚡ **%.1f**/s (~%s/h)\n%s • anti-AFK triggered %dx"):format(
+		value = ("⏱ **%s** walking • 👣 **%s** steps • ⚡ **%.1f**/s (~%s/h)\n%s • anti-AFK triggered %dx%s"):format(
 			duration(walkTime()), fmt(sessionSteps), stepsPerSecond, fmt(stepsPerSecond * 3600),
-			Config.AutoWalk and "🟢 walking" or "🔴 stopped", antiAfkCount),
+			Config.AutoWalk and "🟢 walking" or "🔴 stopped", antiAfkCount,
+			#extra > 0 and ("\n" .. table.concat(extra, "\n")) or ""),
 	}
 	if warning then
 		table.insert(fields, 1, { name = "⚠ Alert", value = warning })
@@ -330,7 +441,7 @@ local function sendWebhook(title, color, warning)
 				title = title,
 				color = color or 9206006,
 				fields = fields,
-				footer = { text = LocalPlayer.Name .. " • next report in " .. Config.WebhookInterval .. " min" },
+				footer = { text = LocalPlayer.Name .. " • " .. VERSION .. " • next report in " .. Config.WebhookInterval .. " min" },
 				timestamp = DateTime.now():ToIsoDate(),
 			} },
 		}),
@@ -346,12 +457,12 @@ end
 task.spawn(function()
 	task.wait(3)
 	if Config.WebhookEnabled then
-		sendWebhook("🌸 Hub started", 3066993)
+		sendWebhook("🌸 Hub started (" .. VERSION .. ")", 3066993)
 	end
 	while alive do
 		local elapsed = 0
 		while alive and elapsed < Config.WebhookInterval * 60 do
-			elapsed += task.wait(1)
+			elapsed = elapsed + task.wait(1)
 		end
 		if alive and Config.WebhookEnabled then
 			sendWebhook("📊 " .. Config.WebhookInterval .. " min report", 9206006)
@@ -359,13 +470,80 @@ task.spawn(function()
 	end
 end)
 
-
 ---------------------------------------------------------------- auto battle
--- Answers the battle menu by itself: attacks, or throws an orb when the wild Animon
--- matches one of the catch rules (holding the Training Weights, shiny, alpha...).
+-- Answers the wild battle menu by itself: attacks with the strongest move, or throws an orb
+-- when the wild Animon matches a catch rule (holding the Training Weights, shiny, alpha...).
 local ORBS = { "orbe", "orbe_ninja", "orbe_haki", "orbe_glicinia", "orbe_comemorativa", "orbe_suprema" }
 local CATCH_RULES = { "pesos_treino", "any item", "shiny", "alpha", "garou" }
-local battleStats = { won = 0, caught = 0, threw = false, lastFoe = "" }
+
+-- type chart (attacking type -> defending type -> multiplier), same as the wiki
+local TYPE_CHART = {
+	["Aço"] = { ["Aço"] = 0.5, ["Elétrico"] = 0.5, ["Fada"] = 2, ["Fogo"] = 0.5, ["Gelo"] = 2, ["Pedra"] = 2, ["Água"] = 0.5 },
+	["Dragão"] = { ["Aço"] = 0.5, ["Dragão"] = 2, ["Fada"] = 0 },
+	["Elétrico"] = { ["Dragão"] = 0.5, ["Elétrico"] = 0.5, ["Planta"] = 0.5, ["Terra"] = 0, ["Voador"] = 2, ["Água"] = 2 },
+	["Fada"] = { ["Aço"] = 0.5, ["Dragão"] = 2, ["Fogo"] = 0.5, ["Lutador"] = 2, ["Sombrio"] = 2, ["Veneno"] = 0.5 },
+	["Fantasma"] = { ["Fantasma"] = 2, ["Normal"] = 0, ["Psíquico"] = 2, ["Sombrio"] = 0.5 },
+	["Fogo"] = { ["Aço"] = 2, ["Dragão"] = 0.5, ["Fogo"] = 0.5, ["Gelo"] = 2, ["Inseto"] = 2, ["Pedra"] = 0.5, ["Planta"] = 2, ["Vento"] = 0.5, ["Água"] = 0.5 },
+	["Gelo"] = { ["Aço"] = 0.5, ["Dragão"] = 2, ["Fogo"] = 0.5, ["Gelo"] = 0.5, ["Planta"] = 2, ["Terra"] = 2, ["Vento"] = 2, ["Voador"] = 2, ["Água"] = 0.5 },
+	["Inseto"] = { ["Aço"] = 0.5, ["Fada"] = 0.5, ["Fantasma"] = 0.5, ["Fogo"] = 0.5, ["Lutador"] = 0.5, ["Planta"] = 2, ["Psíquico"] = 2, ["Sombrio"] = 2, ["Veneno"] = 0.5, ["Vento"] = 2, ["Voador"] = 0.5 },
+	["Lutador"] = { ["Aço"] = 2, ["Fada"] = 0.5, ["Fantasma"] = 0, ["Gelo"] = 2, ["Inseto"] = 0.5, ["Normal"] = 2, ["Pedra"] = 2, ["Psíquico"] = 0.5, ["Sombrio"] = 2, ["Veneno"] = 0.5, ["Vento"] = 0.5, ["Voador"] = 0.5 },
+	["Normal"] = { ["Aço"] = 0.5, ["Fantasma"] = 0, ["Pedra"] = 0.5 },
+	["Pedra"] = { ["Aço"] = 0.5, ["Fogo"] = 2, ["Gelo"] = 2, ["Inseto"] = 2, ["Lutador"] = 0.5, ["Terra"] = 0.5, ["Vento"] = 2, ["Voador"] = 2 },
+	["Planta"] = { ["Aço"] = 0.5, ["Dragão"] = 0.5, ["Fogo"] = 0.5, ["Inseto"] = 0.5, ["Pedra"] = 2, ["Planta"] = 0.5, ["Terra"] = 2, ["Veneno"] = 0.5, ["Voador"] = 0.5, ["Água"] = 2 },
+	["Psíquico"] = { ["Aço"] = 0.5, ["Lutador"] = 2, ["Psíquico"] = 0.5, ["Sombrio"] = 0, ["Veneno"] = 2 },
+	["Sombrio"] = { ["Fada"] = 0.5, ["Fantasma"] = 2, ["Lutador"] = 0.5, ["Psíquico"] = 2, ["Sombrio"] = 0.5 },
+	["Terra"] = { ["Aço"] = 2, ["Elétrico"] = 2, ["Fogo"] = 2, ["Inseto"] = 0.5, ["Pedra"] = 2, ["Planta"] = 0.5, ["Veneno"] = 2, ["Voador"] = 0 },
+	["Veneno"] = { ["Aço"] = 0, ["Fada"] = 2, ["Fantasma"] = 0.5, ["Pedra"] = 0.5, ["Planta"] = 2, ["Terra"] = 0.5, ["Veneno"] = 0.5, ["Vento"] = 0.5 },
+	["Vento"] = { ["Aço"] = 2, ["Fogo"] = 2, ["Pedra"] = 0.5, ["Terra"] = 0.5, ["Veneno"] = 2, ["Vento"] = 0.5 },
+	["Voador"] = { ["Aço"] = 0.5, ["Elétrico"] = 0.5, ["Inseto"] = 2, ["Lutador"] = 2, ["Pedra"] = 0.5, ["Planta"] = 2 },
+	["Água"] = { ["Dragão"] = 0.5, ["Fogo"] = 2, ["Pedra"] = 2, ["Planta"] = 0.5, ["Terra"] = 2, ["Água"] = 0.5 },
+}
+
+local function typesOf(mon)
+	local sp = Species[mon and mon.species] or {}
+	local form = mon and (mon.forma or mon.formaHold)
+	if type(sp.forms) == "table" and form and type(sp.forms[form]) == "table" and sp.forms[form].types then
+		return sp.forms[form].types
+	end
+	return sp.types or {}
+end
+
+local function moveScore(id, attacker, foe)
+	local mv = Moves[id]
+	if type(mv) ~= "table" or mv.cat == "sta" then
+		return 0
+	end
+	local power = tonumber(mv.power) or 0
+	if power <= 0 and type(mv.hitPowers) == "table" then
+		for _, p in pairs(mv.hitPowers) do
+			power = power + (tonumber(p) or 0)
+		end
+	end
+	if power <= 0 then
+		return 0
+	end
+	local acc = tonumber(mv.acc) or 100
+	if acc <= 0 or acc > 100 then
+		acc = 100
+	end
+	local score = power * acc / 100
+	for _, t in pairs(typesOf(attacker)) do
+		if t == mv.type then
+			score = score * 1.5
+			break
+		end
+	end
+	local row = TYPE_CHART[mv.type]
+	if row and foe then
+		for _, t in pairs(typesOf(foe)) do
+			local m = row[t]
+			if m ~= nil then
+				score = score * m
+			end
+		end
+	end
+	return score
+end
 
 local function foeOf(battle)
 	local party = battle and battle.foeParty
@@ -424,35 +602,41 @@ local function pickOrb(bag)
 	end
 end
 
-local function pickMove(mon, battle)
+local function usable(moves, blocked, slot)
+	return moves[slot] and (tonumber(moves[slot].pp) or 0) > 0 and not blocked[slot]
+end
+
+local function pickMove(mon, battle, foe)
 	local blocked = (battle and battle.blocked) or {}
 	local moves = (mon and mon.moves) or {}
 	local wanted = tonumber(Config.MoveSlot)
-	if wanted and moves[wanted] and (moves[wanted].pp or 0) > 0 and not blocked[wanted] then
+	if wanted and usable(moves, blocked, wanted) then
 		return wanted
 	end
+	local best, bestScore = nil, 0
 	for slot = 1, 4 do
-		if moves[slot] and (moves[slot].pp or 0) > 0 and not blocked[slot] then
+		if usable(moves, blocked, slot) then
+			local score = moveScore(moves[slot].id, mon, foe)
+			if score > bestScore then
+				best, bestScore = slot, score
+			end
+		end
+	end
+	if best then
+		return best
+	end
+	for slot = 1, 4 do
+		if usable(moves, blocked, slot) then
 			return slot
 		end
 	end
 end
 
-local function inBattle()
-	return State and State.inBattle and true or false
-end
-
--- skip battle text: tap the dialog area quickly while a battle is running
+-- skip wild battle text: tap the dialog area quickly (never during raids: raid buttons sit there)
 task.spawn(function()
 	while alive do
-		if (Config.AutoBattle or Config.AutoAlpha) and inBattle() then
-			local cam = workspace.CurrentCamera
-			local size = cam and cam.ViewportSize or Vector2.new(800, 600)
-			local x, y = size.X * 0.5, size.Y * 0.82
-			pcall(function()
-				VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
-				VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
-			end)
+		if (Config.AutoBattle or Config.AutoAlpha) and inBattle() and not raid.on then
+			tapScreen(0.5, 0.82)
 			task.wait(0.12)
 		else
 			task.wait(0.5)
@@ -462,39 +646,37 @@ end)
 
 local alphaBattle, alphaDone = false, nil
 local BattleUI = safeRequire(GameFolder.Client:FindFirstChild("BattleUI"))
-local originalChoose, originalFinish
 if type(BattleUI) == "table" then
 	-- keep the game's own functions, so running the hub again never stacks wrappers
 	BattleUI.__slowHubOriginal = BattleUI.__slowHubOriginal
 		or { ChooseAction = BattleUI.ChooseAction, Finish = BattleUI.Finish }
-	originalChoose = BattleUI.__slowHubOriginal.ChooseAction
-	originalFinish = BattleUI.__slowHubOriginal.Finish
+	local originalChoose = BattleUI.__slowHubOriginal.ChooseAction
+	local originalFinish = BattleUI.__slowHubOriginal.Finish
 	BattleUI.ChooseAction = function(self, mon, bag, battle, ...)
-		if alive and Config.AutoAlpha and battle and battle.wild then
+		if alive and battle and battle.wild and (Config.AutoBattle or Config.AutoAlpha) then
 			local foe = foeOf(battle)
-			if foe and foe.alpha then
-				alphaBattle = true
-			elseif Config.AlphaFleeOthers and not shouldCatch(foe) then
-				return { kind = "run" }
+			if Config.AutoAlpha then
+				if foe and foe.alpha then
+					alphaBattle = true
+				elseif Config.AlphaFleeOthers and not shouldCatch(foe) then
+					battleStats.fled = battleStats.fled + 1
+					return { kind = "run" }
+				end
 			end
-		end
-		if alive and (Config.AutoBattle or Config.AutoAlpha) and battle and battle.wild then
-			local foe = foeOf(battle)
-			if shouldFlee(foe) and not shouldCatch(foe) then
-				battleStats.fled = (battleStats.fled or 0) + 1
-				return { kind = "run" }
-			elseif shouldCatch(foe) then
+			if shouldCatch(foe) then
 				local orb = pickOrb(bag)
 				if orb then
 					battleStats.threw = true
 					battleStats.lastFoe = tostring(foe.species) .. (foe.held and (" holding " .. tostring(foe.held)) or "")
 					return { kind = "item", item = orb }
 				end
-			else
-				local slot = pickMove(mon, battle)
-				if slot then
-					return { kind = "fight", slot = slot }
-				end
+			elseif shouldFlee(foe) and not (foe and foe.alpha and Config.AutoAlpha) then
+				battleStats.fled = battleStats.fled + 1
+				return { kind = "run" }
+			end
+			local slot = pickMove(mon, battle, foe)
+			if slot then
+				return { kind = "fight", slot = slot }
 			end
 		end
 		return originalChoose(self, mon, bag, battle, ...)
@@ -502,13 +684,13 @@ if type(BattleUI) == "table" then
 	BattleUI.Finish = function(self, result, ...)
 		if alphaBattle then
 			alphaBattle = false
-			alphaDone = result
+			alphaDone = result or "done"
 		end
-		if alive and Config.AutoBattle then
+		if alive and (Config.AutoBattle or Config.AutoAlpha) then
 			if result == "win" then
-				battleStats.won += 1
+				battleStats.won = battleStats.won + 1
 			elseif result == "caught" then
-				battleStats.caught += 1
+				battleStats.caught = battleStats.caught + 1
 				if battleStats.threw and Config.WebhookEnabled then
 					task.spawn(sendWebhook, "🎯 Caught " .. battleStats.lastFoe, 5763719)
 				end
@@ -519,10 +701,10 @@ if type(BattleUI) == "table" then
 	end
 end
 
-
 ---------------------------------------------------------------- auto alpha
--- Vai até o mato de cada Alpha, anda só dentro dele (se sair, volta), luta quando o Alpha aparece
--- e, quando a luta acaba, passa pro próximo mato. Anda só nas casas onde o jogo sorteia encontro (zona A).
+-- Goes to the grass of each picked Alpha, walks only inside it (if it leaves, it comes back),
+-- fights the Alpha when it shows up and then goes to the next grass.
+-- The grass boxes are the tiles where the game rolls encounters (zone A) on each map.
 local ALPHA_SPOTS = {
 	{ id = "rocklee", map = "route01", lv = 6, x1 = 5, y1 = 25, x2 = 13, y2 = 28, cx = 9, cy = 26 },
 	{ id = "nezuko", map = "route03", lv = 7, x1 = 19, y1 = 9, x2 = 27, y2 = 12, cx = 23, cy = 10 },
@@ -541,145 +723,191 @@ local ALPHA_SPOTS = {
 	{ id = "broly", map = "menos_fundo", lv = 90, x1 = 15, y1 = 6, x2 = 18, y2 = 12, cx = 17, cy = 9 },
 	{ id = "garp", map = "pz_trilha", lv = 82, x1 = 13, y1 = 31, x2 = 19, y2 = 35, cx = 16, cy = 33 },
 }
-local Overworld = safeRequire(GameFolder.Client:FindFirstChild("Overworld", true))
-local Agenda = safeRequire(GameFolder:FindFirstChild("AlphaEnxameAgenda")) or {}
 local alphaStatus = "Off"
-local SEMPRE = { garp = true } -- Alphas que o jogo não põe na agenda de horário
 
-local function janelaAberta()
-	local horas = Agenda.HORAS_UTC or { 15, 23 }
-	local dur = tonumber(Agenda.DURACAO) or 3600
-	local now = os.time()
-	local h = tonumber(os.date("!%H", now)) * 3600 + tonumber(os.date("!%M", now)) * 60
-	for _, hh in pairs(horas) do
-		local ini = tonumber(hh) * 3600
-		if h >= ini and h < ini + dur then return true end
+local function inGrass(spot)
+	local loc = location()
+	if not loc or loc.map ~= spot.map or not loc.x then
+		return false
 	end
-	return false
-end
-
-local function warpTo(spot)
-	if not (Overworld and Overworld.warp) then return false end
-	return pcall(Overworld.warp, spot.map, spot.cx, spot.cy, "down")
-end
-
-local function noMato(spot)
-	local loc = State and State.location
-	if not loc or loc.map ~= spot.map then return false end
 	return loc.x >= spot.x1 - 1 and loc.x <= spot.x2 + 1 and loc.y >= spot.y1 - 1 and loc.y <= spot.y2 + 1
 end
 
-local function passo(spot)
-	local loc = State and State.location
-	if not loc then return end
+local function stepInGrass(spot)
 	local tx, ty = math.random(spot.x1, spot.x2), math.random(spot.y1, spot.y2)
 	local t0 = os.clock()
 	while alive and Config.AutoAlpha and not inBattle() and os.clock() - t0 < 2.5 do
-		loc = State.location
+		local loc = location()
+		if not loc or not loc.x then
+			task.wait(0.2)
+			break
+		end
 		local dx, dy = tx - loc.x, ty - loc.y
-		if dx == 0 and dy == 0 then break end
+		if dx == 0 and dy == 0 then
+			break
+		end
 		local key
 		if math.abs(dx) >= math.abs(dy) then
 			key = dx > 0 and Enum.KeyCode.D or Enum.KeyCode.A
 		else
 			key = dy > 0 and Enum.KeyCode.S or Enum.KeyCode.W
 		end
-		press(key, true)
-		task.wait(Config.HoldTime or 0.1)
-		press(key, false)
+		tapKey(key, Config.HoldTime or 0.1)
 		task.wait(0.03)
-		if not noMato(spot) then break end
+		if not inGrass(spot) then
+			break
+		end
 	end
-end
-
-local function alvos()
-	local list = {}
-	for _, s in ipairs(ALPHA_SPOTS) do
-		if (Config.AlphaTargets or {})[s.id] then list[#list + 1] = s end
-	end
-	return list
 end
 
 task.spawn(function()
 	local idx, cooldown = 0, {}
 	while alive do
+		local list = {}
+		for _, s in ipairs(ALPHA_SPOTS) do
+			if (Config.AlphaTargets or {})[s.id] then
+				list[#list + 1] = s
+			end
+		end
 		if not Config.AutoAlpha then
 			alphaStatus = "Off"
 			task.wait(1)
+		elseif #list == 0 then
+			alphaStatus = "Pick at least one Alpha"
+			task.wait(2)
+		elseif Config.AutoGyomei then
+			alphaStatus = "Paused while Auto Gyomei is on"
+			task.wait(1)
+		elseif inBattle() or raid.on then
+			alphaStatus = "In a battle"
+			task.wait(0.5)
 		else
-			local list = alvos()
-			if #list == 0 then
-				alphaStatus = "Pick at least one Alpha"
-				task.wait(5)
-			else
-				idx = idx % #list + 1
-				local spot = list[idx]
-				if (cooldown[spot.id] or 0) > os.time() then
-					task.wait(0.5)
-				else
-					while inBattle() and alive do task.wait(0.5) end
-					warpTo(spot)
-					task.wait(1)
-					alphaDone = nil
-					local fim = os.clock() + (tonumber(Config.AlphaWaitMin) or 5) * 60
-					while alive and Config.AutoAlpha and os.clock() < fim and not alphaDone do
-						if inBattle() then
-							alphaStatus = ("Battling at %s"):format(spot.id)
-							task.wait(0.5)
-						elseif not noMato(spot) then
-							alphaStatus = "Back to the grass: " .. spot.id
-							warpTo(spot)
-							task.wait(1)
-						else
-							alphaStatus = ("Hunting %s (%s) • %ds left"):format(spot.id, spot.map, math.floor(fim - os.clock()))
-							passo(spot)
-						end
-					end
-					if alphaDone then
-						-- respawn do jogo: 3 min se derrotado/fugiu, 8 min se capturado
-						cooldown[spot.id] = os.time() + (alphaDone == "caught" and 480 or 180)
-						alphaDone = nil
-					end
-					releaseAll()
+			idx = idx % #list + 1
+			local spot = list[idx]
+			local waitLeft = (cooldown[spot.id] or 0) - os.time()
+			if waitLeft > 0 then
+				-- every picked Alpha is respawning: say so instead of spinning
+				local soonest = math.huge
+				for _, s in ipairs(list) do
+					soonest = math.min(soonest, (cooldown[s.id] or 0) - os.time())
 				end
+				if soonest > 0 then
+					alphaStatus = ("Respawning • next in %s"):format(duration(soonest))
+					task.wait(1)
+				end
+			else
+				alphaStatus = "Going to " .. spot.id .. " (" .. spot.map .. ")"
+				warpTo(spot.map, spot.cx, spot.cy, "down")
+				alphaDone = nil
+				local finish = os.clock() + (tonumber(Config.AlphaWaitMin) or 5) * 60
+				local misses = 0
+				while alive and Config.AutoAlpha and os.clock() < finish and not alphaDone do
+					if inBattle() then
+						alphaStatus = ("Battling at %s"):format(spot.id)
+						task.wait(0.5)
+					elseif not inGrass(spot) then
+						misses = misses + 1
+						if misses > 5 then
+							alphaStatus = "Can't reach " .. spot.id .. "'s grass, skipping"
+							task.wait(1)
+							break
+						end
+						alphaStatus = "Back to the grass: " .. spot.id
+						warpTo(spot.map, spot.cx, spot.cy, "down")
+					else
+						misses = 0
+						alphaStatus = ("Hunting %s (%s) • %s left"):format(spot.id, spot.map, duration(finish - os.clock()))
+						stepInGrass(spot)
+					end
+				end
+				if alphaDone then
+					-- game respawn: 3 min after a win/run, 8 min after a catch
+					cooldown[spot.id] = os.time() + (alphaDone == "caught" and 480 or 180)
+					alphaDone = nil
+				end
+				releaseAll()
 			end
 		end
 	end
 end)
 
-
 ---------------------------------------------------------------- auto gyomei
--- Prova do Gyomei em loop: fala com o Goto, PROVAS > Gyomei > Jogar > SIM, escolhe o Animon
--- da posição escolhida do time, aperta LUTAR e o golpe escolhido, fecha o prêmio e repete.
--- Aperta os botões da própria tela (não manda nada direto pro servidor).
-local gyStatus, gyRuns, gyBP = "Off", 0, nil
-local raidOn = false
-local gyReset = false
-local gyEnd = 0
-local gyWarps = 0
-pcall(function()
-	local RB = safeRequire(GameFolder.Client:FindFirstChild("RaidBattle"))
-	if type(RB) ~= "table" then return end
-	RB.__slowHubOriginal = RB.__slowHubOriginal or { run = RB.run, onEvent = RB.onEvent }
-	local oRun, oEv = RB.__slowHubOriginal.run, RB.__slowHubOriginal.onEvent
-	RB.run = function(...)
-		raidOn = true
-		local r = table.pack(pcall(oRun, ...))
-		raidOn = false
-		if not r[1] then error(r[2], 0) end
-		return table.unpack(r, 2, r.n)
+-- Hashira trial "Stone Pillar" in a loop.
+-- Start: the same server call the game makes after "Are you ready? -> SIM":
+--        AA_Raid:InvokeServer("solo", "ht_gyomei", <team slot>, "easy")
+-- Fight: presses LUTAR and a move; the move sent to the server is swapped for the chosen one.
+-- End:   closes the prize screen, skips the dialog and starts again.
+-- If the server refuses the direct start 3 times, it uses the menus (Goto > PROVAS > Gyomei > Jogar > SIM).
+local RaidRemote = ReplicatedStorage:FindFirstChild("AA_Raid")
+local GOTO = { map = "hashira_campo", x = 56, y = 20, standX = 56, standY = 21, face = "up" }
+
+local RaidBattle = safeRequire(GameFolder.Client:FindFirstChild("RaidBattle"))
+if type(RaidBattle) == "table" then
+	RaidBattle.__slowHubOriginal = RaidBattle.__slowHubOriginal or { run = RaidBattle.run, onEvent = RaidBattle.onEvent }
+	local originalRun = RaidBattle.__slowHubOriginal.run
+	local originalEvent = RaidBattle.__slowHubOriginal.onEvent
+	RaidBattle.run = function(st, ev, ...)
+		raid.on = true
+		raid.id = type(ev) == "table" and ev.raid or nil
+		raid.startedAt = os.clock()
+		if raid.id == "ht_gyomei" then
+			gy.pending, gy.fails = false, 0
+			if Config.AutoGyomei then
+				Shared.gyMove = tonumber(Config.GyomeiMove) or 2
+			end
+		end
+		local results = table.pack(pcall(originalRun, st, ev, ...))
+		raid.on = false
+		raid.endedAt = os.clock()
+		if not results[1] then
+			error(results[2], 0)
+		end
+		return table.unpack(results, 2, results.n)
 	end
-	RB.onEvent = function(ev, ...)
+	RaidBattle.onEvent = function(ev, ...)
 		pcall(function()
-			if type(ev) == "table" and ev.t == "reward" and ev.raid == "ht_gyomei" then
-				gyRuns += 1
-				gyReset = true
-				gyEnd = os.clock()
-				if ev.treino and ev.treino.p then gyBP = ev.treino.p end
+			if type(ev) == "table" and ev.t == "reward" then
+				raid.endedAt = os.clock()
+				if ev.raid == "ht_gyomei" then
+					gy.runs = gy.runs + 1
+					if type(ev.treino) == "table" then
+						gy.bp = ev.treino.p or gy.bp
+						gy.merit = gy.merit + (tonumber(ev.treino.mer) or 0)
+					end
+				end
 			end
 		end)
-		return oEv(ev, ...)
+		return originalEvent(ev, ...)
 	end
+end
+
+-- move swap: when the game sends the raid move to the server, the move slot becomes the chosen one.
+-- Installed once per game session; it only acts while Auto Gyomei is on and the raid is the Gyomei trial.
+pcall(function()
+	genv.__slowHubGyMove = nil -- turns off the hook of older hub versions (v2.6 - v2.9)
+	if not hookmetamethod or Shared.raidHook or not RaidRemote then
+		return
+	end
+	Shared.raidHook = true
+	local wrap = newcclosure or function(f) return f end
+	local old
+	old = hookmetamethod(game, "__namecall", wrap(function(self, ...)
+		if self == RaidRemote and Shared.gyMove and getnamecallmethod() == "InvokeServer" then
+			local action, _, _, choice = ...
+			if action == "act" and type(choice) == "table" and choice.kind == "fight" then
+				choice.slot = Shared.gyMove
+			end
+		end
+		return old(self, ...)
+	end))
+end)
+
+task.spawn(function()
+	while alive do
+		Shared.gyMove = (Config.AutoGyomei and raid.on and raid.id == "ht_gyomei") and (tonumber(Config.GyomeiMove) or 2) or nil
+		task.wait(0.25)
+	end
+	Shared.gyMove = nil
 end)
 
 local function canvas()
@@ -687,15 +915,21 @@ local function canvas()
 	local aa = pg and pg:FindFirstChild("AventuraAnime")
 	return aa and aa:FindFirstChild("Canvas")
 end
-local function vis(o)
+
+local function visible(o)
 	local x = o
 	while x and not x:IsA("PlayerGui") do
-		if x:IsA("GuiObject") and not x.Visible then return false end
-		if x:IsA("LayerCollector") and not x.Enabled then return false end
+		if x:IsA("GuiObject") and not x.Visible then
+			return false
+		end
+		if x:IsA("LayerCollector") and not x.Enabled then
+			return false
+		end
 		x = x.Parent
 	end
 	return o ~= nil
 end
+
 local function realClick(b)
 	local p = b.AbsolutePosition + b.AbsoluteSize / 2 + GuiService:GetGuiInset()
 	pcall(function()
@@ -703,8 +937,12 @@ local function realClick(b)
 		VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
 	end)
 end
+
+-- fires the button's own handler; if the button is still on screen after a moment, clicks it for real
 local function click(b)
-	if not b then return false end
+	if not b then
+		return false
+	end
 	local fired = false
 	if firesignal and getconnections then
 		for _, sig in ipairs({ b.Activated, b.MouseButton1Click }) do
@@ -719,75 +957,83 @@ local function click(b)
 	if not fired then
 		realClick(b)
 	else
-		-- se o botão continuar na tela, o sinal não bastou: clique de verdade
-		task.delay(0.35, function()
-			if b.Parent and vis(b) then realClick(b) end
+		local pos = b.AbsolutePosition
+		task.delay(0.6, function()
+			if b.Parent and visible(b) and b.AbsolutePosition == pos then
+				realClick(b)
+			end
 		end)
 	end
 	return true
 end
--- botões visíveis com o nome pedido dentro de "pai", em ordem de leitura (linha, depois coluna)
-local function botoes(pai, nome, minW)
+
+-- visible buttons with that name inside "parent", in reading order (row, then column)
+local function buttons(parent, name, minWidth)
 	local out = {}
-	if not pai then return out end
-	for _, o in ipairs(pai:GetDescendants()) do
-		if o:IsA("GuiButton") and o.Name == nome and vis(o) and o.AbsoluteSize.X >= (minW or 0) then out[#out + 1] = o end
+	if not parent then
+		return out
+	end
+	for _, o in ipairs(parent:GetDescendants()) do
+		if o:IsA("GuiButton") and o.Name == name and visible(o) and o.AbsoluteSize.X >= (minWidth or 0) then
+			out[#out + 1] = o
+		end
 	end
 	table.sort(out, function(a, b)
-		if math.abs(a.AbsolutePosition.Y - b.AbsolutePosition.Y) > 8 then return a.AbsolutePosition.Y < b.AbsolutePosition.Y end
+		if math.abs(a.AbsolutePosition.Y - b.AbsolutePosition.Y) > 8 then
+			return a.AbsolutePosition.Y < b.AbsolutePosition.Y
+		end
 		return a.AbsolutePosition.X < b.AbsolutePosition.X
 	end)
 	return out
 end
-local function painel(nome)
+
+local function panel(name)
 	local c = canvas()
-	local dlg = c and c:FindFirstChild("Dialog")
-	local p = dlg and dlg:FindFirstChild(nome)
-	return (p and vis(p)) and p or nil
+	local dialog = c and c:FindFirstChild("Dialog")
+	local p = dialog and dialog:FindFirstChild(name)
+	return (p and visible(p)) and p or nil
 end
 
--- Golpe pelo remote: quando o jogo manda a jogada da raid pro servidor, troca o golpe pelo escolhido
--- (Roxo = 2). O resto da mensagem é o do próprio jogo. Assim qualquer golpe apertado vira o Roxo.
-pcall(function()
-	if not hookmetamethod or getgenv().__slowHubRaidHook then return end
-	getgenv().__slowHubRaidHook = true -- o gancho fica um só; o golpe vem de getgenv().__slowHubGyMove (atualizado pelo hub ativo)
-	local old
-	old = hookmetamethod(game, "__namecall", function(self, ...)
-		local mv = getgenv().__slowHubGyMove
-		if mv and getnamecallmethod() == "InvokeServer" and typeof(self) == "Instance" and self.Name == "AA_Raid" then
-			local args = { ... }
-			if args[1] == "act" and type(args[4]) == "table" and args[4].kind == "fight" then
-				args[4].slot = mv
-				return old(self, table.unpack(args))
-			end
+local MENU_PANELS = { "Escolha", "ALUGUELUZUI", "RaidPremio", "ProvasTreino", "TREINOHASHIRA" }
+local function menuOpen()
+	for _, name in ipairs(MENU_PANELS) do
+		if panel(name) then
+			return true
 		end
-		return old(self, ...)
-	end)
-end)
+	end
+	return false
+end
 
--- Toques: só quando tem fala, LUTAR ou golpes na tela. Falas: toque no alto; LUTAR e golpe: no próprio botão.
+-- the raid counts as running until the game's raid screen closes; if it never closes,
+-- 8 seconds after the prize it is treated as finished
+local function raidBusy()
+	if not raid.on then
+		return false
+	end
+	if raid.endedAt > raid.startedAt and os.clock() - raid.endedAt > 8 then
+		return false
+	end
+	return true
+end
+
+-- fast taps during the trial: LUTAR, the move button, and the dialog (top of the screen, far from buttons)
 task.spawn(function()
 	while alive do
-		if Config.AutoGyomei and not (painel("Escolha") or painel("ALUGUELUZUI") or painel("RaidPremio")
-			or painel("ProvasTreino") or painel("TREINOHASHIRA")) then
-			local alvo
-			local g = painel("Golpes")
-			local a = painel("Acoes")
-			if g then
-				alvo = botoes(g, "Botao", 100)[tonumber(Config.GyomeiMove) or 2] or botoes(g, "Botao", 100)[1]
-			elseif a then
-				alvo = botoes(a, "Botao")[1]
+		if Config.AutoGyomei and not menuOpen() then
+			local moves = panel("Golpes")
+			local actions = panel("Acoes")
+			local target
+			if moves then
+				local list = buttons(moves, "Botao", 100)
+				target = list[tonumber(Config.GyomeiMove) or 2] or list[1]
+			elseif actions then
+				target = buttons(actions, "Botao")[1] -- LUTAR
 			end
-			if alvo then
-				click(alvo)
-				task.wait(0.35)
-			elseif painel("Dialogo") then
-				local cam = workspace.CurrentCamera
-				local size = cam and cam.ViewportSize or Vector2.new(800, 600)
-				pcall(function()
-					VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.25, 0, true, game, 0)
-					VirtualInputManager:SendMouseButtonEvent(size.X * 0.5, size.Y * 0.25, 0, false, game, 0)
-				end)
+			if target then
+				click(target)
+				task.wait(0.7)
+			elseif panel("Dialogo") then
+				tapScreen(0.5, 0.25)
 				task.wait(0.15)
 			else
 				task.wait(0.2)
@@ -798,91 +1044,143 @@ task.spawn(function()
 	end
 end)
 
-task.spawn(function()
-	while alive do
-		getgenv().__slowHubGyMove = Config.AutoGyomei and (tonumber(Config.GyomeiMove) or 2) or nil
-		task.wait(0.5)
+local function besideGoto()
+	local loc = location()
+	return loc and loc.map == GOTO.map and loc.x and math.abs(loc.x - GOTO.x) + math.abs(loc.y - GOTO.y) == 1
+end
+
+local function goToGoto()
+	if besideGoto() then
+		return true
 	end
-	getgenv().__slowHubGyMove = nil
-end)
+	gy.status = "Going to Goto"
+	return warpTo(GOTO.map, GOTO.standX, GOTO.standY, GOTO.face)
+end
+
+local function startDirect()
+	if not RaidRemote then
+		return false, "AA_Raid remote not found"
+	end
+	goToGoto()
+	local ok, res = pcall(function()
+		return RaidRemote:InvokeServer("solo", "ht_gyomei", tonumber(Config.GyomeiSlot) or 2, "easy")
+	end)
+	if ok and type(res) == "table" and res.ok then
+		return true
+	end
+	if not ok then
+		return false, tostring(res)
+	end
+	if type(res) == "table" then
+		return false, tostring(res.err or res.erro or res.msg or res.reason or res.motivo or "refused")
+	end
+	return false, tostring(res)
+end
+
+local function talkToGoto()
+	goToGoto()
+	-- face Goto (he is right above the standing tile): a short tap only turns the character
+	local loc = location()
+	if loc and loc.x == GOTO.standX and loc.y == GOTO.standY then
+		tapKey(Enum.KeyCode.W, 0.06)
+		task.wait(0.3)
+	end
+	local c = canvas()
+	local talk = c and c:FindFirstChild("Acao", true)
+	if talk and talk:IsA("GuiButton") and visible(talk) then
+		gy.status = "Talking to Goto"
+		realClick(talk)
+		return true
+	end
+	gy.status = "Talk button not visible (stand next to Goto)"
+	return false
+end
 
 task.spawn(function()
-	local lastAct = 0
-	local lastStatus
+	local lastPrint, dialogSince
 	while alive do
-		if gyStatus ~= lastStatus then lastStatus = gyStatus; print("[SlowHub Gyomei] " .. gyStatus) end
-		if not Config.AutoGyomei then
-			gyStatus = "Off"
-			task.wait(1)
+		if gy.status ~= lastPrint then
+			lastPrint = gy.status
+			print("[SlowHub Gyomei] " .. gy.status)
+		end
+		if panel("Dialogo") then
+			dialogSince = dialogSince or os.clock()
 		else
-			local c = canvas()
-			local acted = true
-			local p
-			if painel("RaidPremio") then
-				gyStatus = "Prize"
-				click(botoes(painel("RaidPremio"), "Botao")[1])
-				gyReset = true
-				gyEnd = os.clock()
-			elseif painel("Golpes") or painel("Acoes") then
-				gyStatus = "Fighting (move " .. tostring(Config.GyomeiMove) .. ")"
-				acted = false
-			elseif painel("ALUGUELUZUI") then
-				p = painel("ALUGUELUZUI")
-				local pk = p:FindFirstChild("Aluguel" .. tostring(Config.GyomeiSlot), true)
-				gyStatus = "Picking team slot " .. tostring(Config.GyomeiSlot)
-				click(pk)
-				task.wait(1)
-			elseif painel("Escolha") then
-				click(botoes(painel("Escolha"), "Botao")[1]) -- SIM
-			elseif painel("ProvasTreino") then
-				p = painel("ProvasTreino")
-				local j = p:FindFirstChild("Prova_gyomei", true)
-				j = j and j:FindFirstChild("Jogar")
-				gyStatus = "Starting Gyomei"
-				click(j)
-			elseif painel("TREINOHASHIRA") then
-				click(botoes(painel("TREINOHASHIRA"), "Botao")[1]) -- PROVAS
-			elseif painel("Dialogo") then
-				acted = false -- o toque rápido acima cuida das falas
-			elseif (raidOn and not (gyReset and os.clock() - gyEnd > 6)) or inBattle() then
-				acted = false
-			else
-				acted = false
-				-- fora da raid: ir até o Goto e falar com ele
-				if os.clock() - lastAct > 3 then
-					local loc = State and State.location
-					local longe = not loc or loc.map ~= "hashira_campo" or math.abs(loc.x - 56) + math.abs(loc.y - 21) > 0
-					if (gyReset or Config.GyomeiWarp) and longe and gyWarps < 2 then
-						gyWarps += 1
-						gyStatus = "Going to Goto"
-						pcall(function()
-							local OW = safeRequire(GameFolder.Client:FindFirstChild("Overworld", true))
-							OW.warp("hashira_campo", 56, 21, "up")
-						end)
-						task.wait(1.5)
-					else
-						gyReset = false
-						gyWarps = 0
-						-- vira pro Goto (ele fica logo acima): um toque curto pra cima só gira o boneco
-						press(Enum.KeyCode.W, true); task.wait(0.06); press(Enum.KeyCode.W, false)
-						task.wait(0.3)
-						gyStatus = "Talking to Goto"
-						local acao = c and c:FindFirstChild("Acao", true)
-						if acao and acao:IsA("GuiButton") and vis(acao) then
-							local p = acao.AbsolutePosition + acao.AbsoluteSize / 2 + GuiService:GetGuiInset()
-							pcall(function()
-								VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
-								VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
-							end)
-						else
-							gyStatus = "Talk button not visible (stand next to Goto)"
-						end
-					end
-					lastAct = os.clock()
-					task.wait(1)
-				end
+			dialogSince = nil
+		end
+		local useMenus = Config.GyomeiMenus or gy.menus
+		if not Config.AutoGyomei then
+			gy.status = "Off"
+			gy.fails, gy.menus, gy.pending = 0, false, false
+			task.wait(1)
+		elseif panel("RaidPremio") then
+			gy.status = "Prize"
+			click(buttons(panel("RaidPremio"), "Botao")[1])
+			raid.endedAt = os.clock()
+			task.wait(1.2)
+		elseif panel("Golpes") or panel("Acoes") or raidBusy() then
+			gy.status = ("Fighting (move %s)"):format(tostring(Config.GyomeiMove))
+			if raid.on and os.clock() - raid.startedAt > 300 then
+				gy.status = "Trial running for 5+ min: something is stuck on screen"
 			end
-			task.wait(acted and 0.25 or 0.4)
+			task.wait(0.4)
+		elseif panel("ALUGUELUZUI") then
+			gy.status = "Picking team slot " .. tostring(Config.GyomeiSlot)
+			click(panel("ALUGUELUZUI"):FindFirstChild("Aluguel" .. tostring(Config.GyomeiSlot), true))
+			gy.startAt = os.clock()
+			task.wait(1.5)
+		elseif panel("Escolha") then
+			gy.status = "Answering SIM"
+			click(buttons(panel("Escolha"), "Botao")[1])
+			task.wait(1.2)
+		elseif panel("ProvasTreino") then
+			gy.status = "Opening the Gyomei trial"
+			local row = panel("ProvasTreino"):FindFirstChild("Prova_gyomei", true)
+			click(row and row:FindFirstChild("Jogar"))
+			task.wait(1.2)
+		elseif panel("TREINOHASHIRA") then
+			gy.status = "Opening PROVAS"
+			click(buttons(panel("TREINOHASHIRA"), "Botao")[1])
+			task.wait(1.2)
+		elseif dialogSince and os.clock() - dialogSince < 12 then
+			gy.status = "Dialog"
+			task.wait(0.3)
+		elseif inBattle() then
+			gy.status = "In a wild battle"
+			task.wait(0.5)
+		elseif os.clock() - gy.startAt < 10 then
+			gy.status = "Waiting for the trial to open"
+			task.wait(0.5)
+		else
+			if gy.pending then
+				-- the server said yes last time but the trial never opened on screen
+				gy.pending = false
+				gy.fails = gy.fails + 1
+				gy.reason = "the trial did not open"
+			end
+			if gy.fails >= 3 and not gy.menus then
+				gy.menus = true
+				useMenus = true
+				print("[SlowHub Gyomei] direct start failed 3x (" .. gy.reason .. "), switching to the menus")
+			end
+			if useMenus then
+				talkToGoto()
+				gy.startAt = os.clock() - 6 -- give the menu 4 s to open before trying again
+				task.wait(1)
+			else
+				gy.status = "Starting the trial"
+				local ok, why = startDirect()
+				gy.startAt = os.clock()
+				if ok then
+					gy.pending = true
+					gy.status = "Trial started"
+				else
+					gy.fails = gy.fails + 1
+					gy.reason = why or "?"
+					gy.status = ("Server refused (%d/3): %s"):format(gy.fails, gy.reason)
+				end
+				task.wait(0.5)
+			end
 		end
 	end
 end)
@@ -1013,7 +1311,7 @@ local function setNoTextures(on)
 					object[prop] = value
 				end
 			end)
-			i += 1
+			i = i + 1
 			if i % 400 == 0 and alive then
 				task.wait()
 			end
@@ -1025,7 +1323,6 @@ local function setNoTextures(on)
 		end
 	end
 end
-
 
 ---------------------------------------------------------------- low graphics
 local lowSaved
@@ -1085,6 +1382,7 @@ for attempt = 1, 3 do
 	task.wait(attempt)
 end
 if not Fluent then
+	warn("[SlowHub] could not load the UI library")
 	return
 end
 
@@ -1099,10 +1397,38 @@ local Window = Fluent:CreateWindow({
 	MinimizeKey = Enum.KeyCode.LeftControl,
 })
 
--- Auto Steps
-local stepsTab = Window:AddTab({ Title = "Auto Steps", Icon = "activity" })
+local function multiDefault(map)
+	local list = {}
+	for key, on in pairs(map or {}) do
+		if on then
+			list[#list + 1] = key
+		end
+	end
+	return list
+end
+
+local function liveParagraph(paragraph, getText, every)
+	task.spawn(function()
+		local last
+		while alive do
+			local ok, text = pcall(getText)
+			if ok and text ~= last then
+				last = text
+				pcall(function() paragraph:SetDesc(text) end)
+			end
+			task.wait(every or 1)
+		end
+	end)
+end
+
+-- Steps -------------------------------------------------------------------------------
+local stepsTab = Window:AddTab({ Title = "Steps", Icon = "activity" })
 local walkSection = stepsTab:AddSection("Daycare Walk")
-walkSection:AddToggle("AutoWalk", { Title = "Auto Walk", Default = false }):OnChanged(function(value)
+walkSection:AddToggle("AutoWalk", {
+	Title = "Auto Walk",
+	Description = "Walks back and forth for daycare steps. Pauses by itself in battles, Auto Alpha and Auto Gyomei",
+	Default = false,
+}):OnChanged(function(value)
 	Config.AutoWalk = value
 	setWalking(value)
 	saveConfig()
@@ -1126,7 +1452,18 @@ walkSection:AddSlider("HoldTime", {
 	Config.HoldTime = value
 	saveConfig()
 end)
-walkSection:AddToggle("AutoReconnect", {
+local statusParagraph = stepsTab:AddSection("Status"):AddParagraph({ Title = "Stopped", Content = "-" })
+local monParagraphs = {}
+local daycareSection = stepsTab:AddSection("Daycare")
+for i = 1, 2 do
+	monParagraphs[i] = daycareSection:AddParagraph({ Title = "Empty slot", Content = "-" })
+end
+local settingsSection = stepsTab:AddSection("Session")
+settingsSection:AddToggle("AntiAfk", { Title = "Anti-AFK", Default = Config.AntiAfk }):OnChanged(function(value)
+	Config.AntiAfk = value
+	saveConfig()
+end)
+settingsSection:AddToggle("AutoReconnect", {
 	Title = "Auto Reconnect",
 	Description = "Rejoins after a disconnect and loads the hub again with your options",
 	Default = Saved.AutoReconnect,
@@ -1134,10 +1471,13 @@ walkSection:AddToggle("AutoReconnect", {
 	Config.AutoReconnect = value
 	saveConfig()
 end)
-local battleSection = stepsTab:AddSection("Auto Battle (EV farm)")
+
+-- Battle ------------------------------------------------------------------------------
+local battleTab = Window:AddTab({ Title = "Battle", Icon = "swords" })
+local battleSection = battleTab:AddSection("Auto Battle (EV farm)")
 battleSection:AddToggle("AutoBattle", {
 	Title = "Auto Battle",
-	Description = "Attacks wild Animon by itself; throws an orb when a catch rule matches",
+	Description = "Fights wild Animon by itself; throws an orb when a catch rule matches",
 	Default = Saved.AutoBattle,
 }):OnChanged(function(value)
 	Config.AutoBattle = value
@@ -1145,7 +1485,7 @@ battleSection:AddToggle("AutoBattle", {
 end)
 battleSection:AddDropdown("MoveSlot", {
 	Title = "Move",
-	Description = "Auto = first move with PP",
+	Description = "Auto = strongest move against that Animon (power, accuracy, STAB, type)",
 	Values = { "Auto", "1", "2", "3", "4" },
 	Default = tostring(Saved.MoveSlot),
 }):OnChanged(function(value)
@@ -1154,7 +1494,7 @@ battleSection:AddDropdown("MoveSlot", {
 end)
 battleSection:AddDropdown("Orb", {
 	Title = "Orb",
-	Description = "Falls back to any orb you have if this one runs out",
+	Description = "Falls back to a common orb if this one runs out (never Supreme/Commemorative)",
 	Values = ORBS,
 	Default = Saved.Orb,
 }):OnChanged(function(value)
@@ -1165,15 +1505,7 @@ battleSection:AddDropdown("CatchIf", {
 	Title = "Catch when",
 	Values = CATCH_RULES,
 	Multi = true,
-	Default = (function()
-		local list = {}
-		for key, on in pairs(Saved.CatchIf or {}) do
-			if on then
-				list[#list + 1] = key
-			end
-		end
-		return list
-	end)(),
+	Default = multiDefault(Saved.CatchIf),
 }):OnChanged(function(value)
 	if not loading then
 		Config.CatchIf = value
@@ -1190,48 +1522,38 @@ battleSection:AddInput("FleeFrom", {
 	saveConfig()
 end)
 local battleInfo = battleSection:AddParagraph({ Title = "Battles", Content = "-" })
-task.spawn(function()
-	local lastText
-	while alive do
-		local text = ("%d/%d/%d/%s"):format(battleStats.won, battleStats.caught, battleStats.fled or 0, battleStats.lastFoe)
-		if text ~= lastText then
-			lastText = text
-			pcall(function()
-				battleInfo:SetDesc(("Won: %d • Caught: %d • Fled: %d%s"):format(battleStats.won, battleStats.caught, battleStats.fled or 0,
-				battleStats.lastFoe ~= "" and ("\nLast catch target: " .. battleStats.lastFoe) or ""))
-			end)
-		end
-		task.wait(3)
-	end
-end)
+liveParagraph(battleInfo, function()
+	return ("Won: %d • Caught: %d • Fled: %d%s"):format(battleStats.won, battleStats.caught, battleStats.fled,
+		battleStats.lastFoe ~= "" and ("\nLast catch target: " .. battleStats.lastFoe) or "")
+end, 2)
 
-local alphaSection = stepsTab:AddSection("Auto Alpha")
+local alphaSection = battleTab:AddSection("Auto Alpha")
 alphaSection:AddToggle("AutoAlpha", {
 	Title = "Auto Alpha",
 	Description = "Warps to each picked Alpha's grass, walks only inside it, fights the Alpha, then goes to the next one",
 	Default = Saved.AutoAlpha,
 }):OnChanged(function(value)
 	Config.AutoAlpha = value
-	if not value then releaseAll() end
+	if not value then
+		releaseAll()
+	end
 	saveConfig()
 end)
 alphaSection:AddDropdown("AlphaTargets", {
 	Title = "Alphas",
 	Values = (function()
 		local v = {}
-		for _, s in ipairs(ALPHA_SPOTS) do v[#v + 1] = s.id end
+		for _, s in ipairs(ALPHA_SPOTS) do
+			v[#v + 1] = s.id
+		end
 		return v
 	end)(),
 	Multi = true,
-	Default = (function()
-		local list = {}
-		for key, on in pairs(Saved.AlphaTargets or {}) do
-			if on then list[#list + 1] = key end
-		end
-		return list
-	end)(),
+	Default = multiDefault(Saved.AlphaTargets),
 }):OnChanged(function(value)
-	if not loading then Config.AlphaTargets = value end
+	if not loading then
+		Config.AlphaTargets = value
+	end
 	saveConfig()
 end)
 alphaSection:AddToggle("AlphaFleeOthers", {
@@ -1245,27 +1567,24 @@ end)
 alphaSection:AddSlider("AlphaWaitMin", {
 	Title = "Minutes per grass",
 	Description = "How long to wait in each grass before trying the next one",
-	Default = Saved.AlphaWaitMin or 5, Min = 1, Max = 30, Rounding = 0,
+	Default = Saved.AlphaWaitMin or 5,
+	Min = 1,
+	Max = 30,
+	Rounding = 0,
 }):OnChanged(function(value)
 	Config.AlphaWaitMin = value
 	saveConfig()
 end)
-local alphaInfo = alphaSection:AddParagraph({ Title = "Alpha", Content = "-" })
-task.spawn(function()
-	local last
-	while alive do
-		if alphaStatus ~= last then
-			last = alphaStatus
-			pcall(function() alphaInfo:SetDesc(alphaStatus) end)
-		end
-		task.wait(1)
-	end
-end)
+liveParagraph(alphaSection:AddParagraph({ Title = "Alpha", Content = "-" }), function()
+	return alphaStatus
+end, 1)
 
-local gySection = stepsTab:AddSection("Auto Gyomei (Hashira trial)")
+-- Gyomei ------------------------------------------------------------------------------
+local gyTab = Window:AddTab({ Title = "Gyomei", Icon = "mountain" })
+local gySection = gyTab:AddSection("Auto Gyomei (Hashira trial)")
 gySection:AddToggle("AutoGyomei", {
 	Title = "Auto Gyomei",
-	Description = "Talks to Goto, starts the Gyomei trial, picks your Animon, uses the chosen move, repeats",
+	Description = "Starts the Stone Pillar trial, fights with your Animon and the chosen move, repeats",
 	Default = Saved.AutoGyomei,
 }):OnChanged(function(value)
 	Config.AutoGyomei = value
@@ -1273,7 +1592,7 @@ gySection:AddToggle("AutoGyomei", {
 end)
 gySection:AddDropdown("GyomeiSlot", {
 	Title = "Team slot to send",
-	Description = "Position in your team (Gojo = 2 in your team)",
+	Description = "Position of the Animon in your team (1 to 6)",
 	Values = { "1", "2", "3", "4", "5", "6" },
 	Default = tostring(Saved.GyomeiSlot or 2),
 }):OnChanged(function(value)
@@ -1282,46 +1601,28 @@ gySection:AddDropdown("GyomeiSlot", {
 end)
 gySection:AddDropdown("GyomeiMove", {
 	Title = "Move",
-	Description = "Move button to press every turn (Hollow Purple = 2)",
+	Description = "Move used every turn (1-2 top row, 3-4 bottom row). Hollow Purple = 2",
 	Values = { "1", "2", "3", "4" },
 	Default = tostring(Saved.GyomeiMove or 2),
 }):OnChanged(function(value)
 	Config.GyomeiMove = tonumber(value) or 2
 	saveConfig()
 end)
-gySection:AddToggle("GyomeiWarp", {
-	Title = "Teleport to Goto",
-	Description = "Off = talks to Goto from where you stand (stand facing him once). On = warps next to him first",
-	Default = Saved.GyomeiWarp,
+gySection:AddToggle("GyomeiMenus", {
+	Title = "Start through the menus",
+	Description = "Off (recommended): starts with the game's own server call. On: talks to Goto and goes through PROVAS > Gyomei > SIM",
+	Default = Saved.GyomeiMenus,
 }):OnChanged(function(value)
-	Config.GyomeiWarp = value
+	Config.GyomeiMenus = value
+	gy.menus = false
+	gy.fails = 0
 	saveConfig()
 end)
-local gyInfo = gySection:AddParagraph({ Title = "Gyomei", Content = "-" })
-task.spawn(function()
-	local last
-	while alive do
-		local t = ("%s • Trials: %d%s"):format(gyStatus, gyRuns, gyBP and (" • BP: " .. tostring(gyBP)) or "")
-		if t ~= last then
-			last = t
-			pcall(function() gyInfo:SetDesc(t) end)
-		end
-		task.wait(1)
-	end
-end)
+liveParagraph(gySection:AddParagraph({ Title = "Gyomei", Content = "-" }), function()
+	return ("%s\nTrials: %d • Merit: +%d%s"):format(gy.status, gy.runs, gy.merit, gy.bp and (" • BP: " .. fmt(gy.bp)) or "")
+end, 1)
 
-walkSection:AddToggle("AntiAfk", { Title = "Anti-AFK", Default = Config.AntiAfk }):OnChanged(function(value)
-	Config.AntiAfk = value
-	saveConfig()
-end)
-local statusParagraph = stepsTab:AddSection("Status"):AddParagraph({ Title = "Stopped", Content = "-" })
-local monParagraphs = {}
-local daycareSection = stepsTab:AddSection("Daycare")
-for i = 1, 2 do
-	monParagraphs[i] = daycareSection:AddParagraph({ Title = "Empty slot", Content = "-" })
-end
-
--- Performance
+-- Performance -------------------------------------------------------------------------
 local perfTab = Window:AddTab({ Title = "Performance", Icon = "gauge" })
 local perfSection = perfTab:AddSection("Graphics")
 perfSection:AddToggle("LowGraphics", {
@@ -1363,7 +1664,7 @@ perfSection:AddSlider("FpsCap", {
 	saveConfig()
 end)
 
--- Webhook
+-- Webhook -----------------------------------------------------------------------------
 local hookTab = Window:AddTab({ Title = "Webhook", Icon = "bell" })
 local hookSection = hookTab:AddSection("Discord")
 hookSection:AddToggle("WebhookEnabled", { Title = "Send reports", Default = Config.WebhookEnabled }):OnChanged(function(value)
@@ -1395,6 +1696,7 @@ hookSection:AddButton({
 		task.spawn(sendWebhook, "📋 Manual report", 9206006)
 	end,
 })
+hookTab:AddSection("About"):AddParagraph({ Title = "Slow Hub " .. VERSION, Content = CHANGES })
 
 Window:SelectTab(1)
 
@@ -1448,7 +1750,7 @@ task.spawn(function()
 		end
 		local moved = lastTotal and total > lastTotal
 		if moved then
-			sessionSteps += total - lastTotal
+			sessionSteps = sessionSteps + (total - lastTotal)
 		end
 		lastTotal = total
 
@@ -1468,14 +1770,14 @@ task.spawn(function()
 			end
 		end
 
-		if Config.AutoWalk and #mons > 0 and not (State and State.inBattle) then
+		if walkAllowed() and #mons > 0 then
 			if moved then
 				idleSeconds, attempts, alerted = 0, 0, false
 			else
-				idleSeconds += 3
+				idleSeconds = idleSeconds + 3
 				if idleSeconds >= 10 then
 					idleSeconds = 0
-					attempts += 1
+					attempts = attempts + 1
 					if attempts <= 2 then
 						local nextAxis = Config.Axis == "Horizontal" and "Vertical" or "Horizontal"
 						pcall(function()
@@ -1486,7 +1788,7 @@ task.spawn(function()
 						if not alerted and Config.WebhookEnabled and Config.WebhookAlerts then
 							alerted = true
 							task.spawn(sendWebhook, "⚠ Steps stopped counting", 15105570,
-								"No steps for over 30 s. Probably in a battle, stuck on a wall or in a menu.")
+								"No steps for over 30 s. Probably stuck on a wall or in a menu.")
 						end
 					end
 				end
@@ -1512,11 +1814,13 @@ task.spawn(function()
 			end
 			local title
 			if not State then
-				title = "⚠ Daycare data not found"
+				title = "⚠ Game data not found (rejoin and run again)"
+			elseif Config.AutoWalk and (Config.AutoAlpha or Config.AutoGyomei) then
+				title = "⏸ Walk paused (Auto Alpha / Auto Gyomei is on)"
 			elseif #mons == 0 then
 				title = "No Animon in the daycare"
 			elseif Config.AutoWalk and os.clock() < pauseUntil then
-				title = "⏸ Paused: no steps (battle or wall?)"
+				title = "⏸ Paused: no steps (wall or menu?)"
 			elseif Config.AutoWalk then
 				title = "🟢 Walking"
 			else
@@ -1527,7 +1831,11 @@ task.spawn(function()
 			show(hookStatus, nil, lastWebhook)
 		end)
 		if Fluent.Unloaded and alive then
-			task.spawn(function() if getgenv and getgenv().SlowHubAnimemonStop then getgenv().SlowHubAnimemonStop() end end)
+			task.spawn(function()
+				if genv.SlowHubAnimemonStop then
+					genv.SlowHubAnimemonStop()
+				end
+			end)
 		end
 		task.wait(3)
 	end
@@ -1542,15 +1850,16 @@ local function stop()
 	Config.AutoWalk = false
 	Config.AutoAlpha = false
 	Config.AutoGyomei = false
+	Shared.gyMove = nil
 	setWalking(false)
 	releaseAll()
 	setNoTextures(false)
 	setLowGraphics(false)
 	set3D(true)
-	pcall(function()
-		local RB = require(GameFolder.Client.RaidBattle)
-		if RB.__slowHubOriginal then RB.run = RB.__slowHubOriginal.run; RB.onEvent = RB.__slowHubOriginal.onEvent end
-	end)
+	if type(RaidBattle) == "table" and RaidBattle.__slowHubOriginal then
+		RaidBattle.run = RaidBattle.__slowHubOriginal.run
+		RaidBattle.onEvent = RaidBattle.__slowHubOriginal.onEvent
+	end
 	if type(BattleUI) == "table" and BattleUI.__slowHubOriginal then
 		BattleUI.ChooseAction = BattleUI.__slowHubOriginal.ChooseAction
 		BattleUI.Finish = BattleUI.__slowHubOriginal.Finish
@@ -1564,6 +1873,4 @@ local function stop()
 		Fluent:Destroy()
 	end)
 end
-if getgenv then
-	getgenv().SlowHubAnimemonStop = stop
-end
+genv.SlowHubAnimemonStop = stop
