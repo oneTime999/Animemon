@@ -2,8 +2,11 @@
 -- Auto Walk (daycare steps), Auto Battle (EV farm), Auto Alpha, Auto Gyomei (Hashira trial),
 -- anti-AFK, auto reconnect, Discord reports and low graphics.
 
-local VERSION = "v3.0"
+local VERSION = "v3.1"
 local CHANGES = table.concat({
+	"v3.1",
+	"• Auto Alpha walks only on the encounter tiles of each grass (no more pushing into walls or NPCs).",
+	"• Bakugo's spot no longer lands on an NPC; bigger grass patches for Kiba, Greed and Kanao.",
 	"v3.0",
 	"• Auto Gyomei starts the trial with the same server call the game uses after SIM (no more talking to Goto).",
 	"  If the server refuses 3 times, it goes back to the menu route by itself.",
@@ -704,24 +707,41 @@ end
 ---------------------------------------------------------------- auto alpha
 -- Goes to the grass of each picked Alpha, walks only inside it (if it leaves, it comes back),
 -- fights the Alpha when it shows up and then goes to the next grass.
--- The grass boxes are the tiles where the game rolls encounters (zone A) on each map.
+-- Each box is a patch of the map where the game rolls encounters (zone A); "mask" marks the
+-- walkable encounter tiles of the box row by row (1 = walk here), taken from the game's map data.
 local ALPHA_SPOTS = {
-	{ id = "rocklee", map = "route01", lv = 6, x1 = 5, y1 = 25, x2 = 13, y2 = 28, cx = 9, cy = 26 },
-	{ id = "nezuko", map = "route03", lv = 7, x1 = 19, y1 = 9, x2 = 27, y2 = 12, cx = 23, cy = 10 },
-	{ id = "koby", map = "route02", lv = 8, x1 = 10, y1 = 18, x2 = 12, y2 = 22, cx = 11, cy = 20 },
-	{ id = "gaara", map = "route05", lv = 14, x1 = 8, y1 = 15, x2 = 16, y2 = 16, cx = 12, cy = 16 },
-	{ id = "kisame", map = "sab_mangue", lv = 20, x1 = 10, y1 = 13, x2 = 18, y2 = 19, cx = 14, cy = 16 },
-	{ id = "kiba", map = "mata_sul", lv = 32, x1 = 28, y1 = 33, x2 = 36, y2 = 41, cx = 32, cy = 37 },
-	{ id = "bakugo", map = "hosu", lv = 33, x1 = 32, y1 = 14, x2 = 40, y2 = 16, cx = 36, cy = 15 },
-	{ id = "greed", map = "gruta_b1f", lv = 34, x1 = 10, y1 = 8, x2 = 18, y2 = 16, cx = 14, cy = 12 },
-	{ id = "hanami", map = "bosque_bruxas", lv = 36, x1 = 18, y1 = 6, x2 = 23, y2 = 7, cx = 20, cy = 7 },
-	{ id = "levi", map = "route09", lv = 45, x1 = 3, y1 = 28, x2 = 6, y2 = 30, cx = 4, cy = 29 },
-	{ id = "chad", map = "karakura", lv = 53, x1 = 40, y1 = 13, x2 = 44, y2 = 16, cx = 42, cy = 15 },
-	{ id = "kanao", map = "rukongai", lv = 56, x1 = 4, y1 = 29, x2 = 12, y2 = 35, cx = 8, cy = 32 },
-	{ id = "reiner", map = "hm_dunas", lv = 61, x1 = 47, y1 = 9, x2 = 51, y2 = 12, cx = 49, cy = 10 },
-	{ id = "grimmjow", map = "menos_2", lv = 63, x1 = 29, y1 = 22, x2 = 37, y2 = 30, cx = 33, cy = 25 },
-	{ id = "broly", map = "menos_fundo", lv = 90, x1 = 15, y1 = 6, x2 = 18, y2 = 12, cx = 17, cy = 9 },
-	{ id = "garp", map = "pz_trilha", lv = 82, x1 = 13, y1 = 31, x2 = 19, y2 = 35, cx = 16, cy = 33 },
+	{ id = "rocklee", map = "route01", lv = 6, x1 = 5, y1 = 25, x2 = 13, y2 = 28, cx = 9, cy = 27,
+		mask = "111111011/111111111/111111111/111111111" },
+	{ id = "nezuko", map = "route03", lv = 7, x1 = 19, y1 = 9, x2 = 27, y2 = 12, cx = 23, cy = 11,
+		mask = "111111111/111111111/111111111/111111111" },
+	{ id = "koby", map = "route02", lv = 8, x1 = 10, y1 = 18, x2 = 12, y2 = 22, cx = 11, cy = 20,
+		mask = "111/111/111/111/111" },
+	{ id = "gaara", map = "route05", lv = 14, x1 = 8, y1 = 15, x2 = 16, y2 = 16, cx = 12, cy = 16,
+		mask = "111111111/111111111" },
+	{ id = "kisame", map = "sab_mangue", lv = 20, x1 = 10, y1 = 13, x2 = 18, y2 = 19, cx = 14, cy = 16,
+		mask = "111111111/111111111/111111111/111111111/111111111/111111111/111111111" },
+	{ id = "kiba", map = "mata_sul", lv = 32, x1 = 20, y1 = 33, x2 = 28, y2 = 41, cx = 23, cy = 37,
+		mask = "001111110/001111110/001111110/111111111/111111111/110100000/111100000/111111111/111111111" },
+	{ id = "bakugo", map = "hosu", lv = 33, x1 = 32, y1 = 14, x2 = 40, y2 = 16, cx = 38, cy = 15,
+		mask = "111111111/111101111/111111111" },
+	{ id = "greed", map = "gruta_b1f", lv = 34, x1 = 2, y1 = 2, x2 = 10, y2 = 10, cx = 6, cy = 5,
+		mask = "111111111/111111110/111111111/111111111/111111111/111111111/111111111/000000111/000000111" },
+	{ id = "hanami", map = "bosque_bruxas", lv = 36, x1 = 18, y1 = 6, x2 = 23, y2 = 7, cx = 21, cy = 6,
+		mask = "111111/111111" },
+	{ id = "levi", map = "route09", lv = 45, x1 = 3, y1 = 28, x2 = 6, y2 = 30, cx = 4, cy = 29,
+		mask = "1111/1111/1110" },
+	{ id = "chad", map = "karakura", lv = 53, x1 = 40, y1 = 13, x2 = 44, y2 = 16, cx = 42, cy = 15,
+		mask = "11110/11111/11110/11111" },
+	{ id = "kanao", map = "rukongai", lv = 56, x1 = 2, y1 = 29, x2 = 10, y2 = 35, cx = 6, cy = 32,
+		mask = "111111111/111111111/111111111/111111111/111111111/111111111/111111111" },
+	{ id = "reiner", map = "hm_dunas", lv = 61, x1 = 47, y1 = 9, x2 = 51, y2 = 12, cx = 49, cy = 11,
+		mask = "00011/11111/01110/00110" },
+	{ id = "grimmjow", map = "menos_2", lv = 63, x1 = 29, y1 = 22, x2 = 37, y2 = 30, cx = 34, cy = 26,
+		mask = "100000000/111110000/000111000/000011000/000011111/000001100/000001100/000001100/000000111" },
+	{ id = "broly", map = "menos_fundo", lv = 90, x1 = 15, y1 = 6, x2 = 18, y2 = 12, cx = 17, cy = 9,
+		mask = "0010/0110/1110/0111/0011/0111/0001" },
+	{ id = "garp", map = "pz_trilha", lv = 82, x1 = 13, y1 = 31, x2 = 19, y2 = 35, cx = 16, cy = 33,
+		mask = "1111111/1111111/1111111/1111111/1111111" },
 }
 local alphaStatus = "Off"
 
@@ -733,31 +753,134 @@ local function inGrass(spot)
 	return loc.x >= spot.x1 - 1 and loc.x <= spot.x2 + 1 and loc.y >= spot.y1 - 1 and loc.y <= spot.y2 + 1
 end
 
-local function stepInGrass(spot)
-	local tx, ty = math.random(spot.x1, spot.x2), math.random(spot.y1, spot.y2)
+local function tilesOf(spot)
+	if spot.tiles then
+		return spot.tiles
+	end
+	local list, set = {}, {}
+	local y = spot.y1
+	for row in string.gmatch(spot.mask or "", "[01]+") do
+		for i = 1, #row do
+			if string.sub(row, i, i) == "1" then
+				local x = spot.x1 + i - 1
+				list[#list + 1] = { x, y }
+				set[x .. "," .. y] = true
+			end
+		end
+		y = y + 1
+	end
+	if #list == 0 then
+		for ty = spot.y1, spot.y2 do
+			for tx = spot.x1, spot.x2 do
+				list[#list + 1] = { tx, ty }
+				set[tx .. "," .. ty] = true
+			end
+		end
+	end
+	spot.tiles, spot.tileSet = list, set
+	return list
+end
+
+-- shortest path over the encounter tiles of the patch (so it never walks into walls or NPCs)
+local function pathTo(spot, sx, sy, tx, ty)
+	local set = spot.tileSet
+	local start, goal = sx .. "," .. sy, tx .. "," .. ty
+	if not set[start] or not set[goal] then
+		return nil
+	end
+	local prev, queue, head = { [start] = false }, { { sx, sy } }, 1
+	while head <= #queue do
+		local cur = queue[head]
+		head = head + 1
+		local key = cur[1] .. "," .. cur[2]
+		if key == goal then
+			local path = {}
+			while prev[key] do
+				local p = prev[key]
+				table.insert(path, 1, { cur[1] - p[1], cur[2] - p[2] })
+				cur = p
+				key = p[1] .. "," .. p[2]
+			end
+			return path
+		end
+		for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+			local nx, ny = cur[1] + d[1], cur[2] + d[2]
+			local nk = nx .. "," .. ny
+			if set[nk] and prev[nk] == nil then
+				prev[nk] = cur
+				queue[#queue + 1] = { nx, ny }
+			end
+		end
+	end
+	return nil
+end
+
+-- holds the key until the character changes tile (turning counts as the first press)
+local function stepDir(dx, dy)
+	local key
+	if dx > 0 then
+		key = Enum.KeyCode.D
+	elseif dx < 0 then
+		key = Enum.KeyCode.A
+	elseif dy > 0 then
+		key = Enum.KeyCode.S
+	else
+		key = Enum.KeyCode.W
+	end
+	local loc = location()
+	if not loc then
+		return false
+	end
+	local sx, sy = loc.x, loc.y
+	press(key, true)
 	local t0 = os.clock()
-	while alive and Config.AutoAlpha and not inBattle() and os.clock() - t0 < 2.5 do
-		local loc = location()
-		if not loc or not loc.x then
-			task.wait(0.2)
-			break
-		end
-		local dx, dy = tx - loc.x, ty - loc.y
-		if dx == 0 and dy == 0 then
-			break
-		end
-		local key
-		if math.abs(dx) >= math.abs(dy) then
-			key = dx > 0 and Enum.KeyCode.D or Enum.KeyCode.A
-		else
-			key = dy > 0 and Enum.KeyCode.S or Enum.KeyCode.W
-		end
-		tapKey(key, Config.HoldTime or 0.1)
+	local moved = false
+	while alive and os.clock() - t0 < 0.8 do
 		task.wait(0.03)
-		if not inGrass(spot) then
+		local l = location()
+		if not l or inBattle() then
+			break
+		end
+		if l.x ~= sx or l.y ~= sy then
+			moved = true
 			break
 		end
 	end
+	press(key, false)
+	return moved
+end
+
+local function stepInGrass(spot)
+	local tiles = tilesOf(spot)
+	local loc = location()
+	if not loc or not loc.x then
+		task.wait(0.2)
+		return
+	end
+	local target = tiles[math.random(1, #tiles)]
+	local path = pathTo(spot, loc.x, loc.y, target[1], target[2])
+	if not path then
+		-- not on a patch tile: one greedy step toward the target
+		local dx, dy = target[1] - loc.x, target[2] - loc.y
+		if math.abs(dx) >= math.abs(dy) and dx ~= 0 then
+			stepDir(dx, 0)
+		elseif dy ~= 0 then
+			stepDir(0, dy)
+		end
+		return
+	end
+	for _, d in ipairs(path) do
+		if not alive or not Config.AutoAlpha or inBattle() then
+			return
+		end
+		if not stepDir(d[1], d[2]) then
+			return
+		end
+		if alphaDone then
+			return
+		end
+	end
+	task.wait(0.03)
 end
 
 task.spawn(function()
