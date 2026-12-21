@@ -2,8 +2,16 @@
 -- Auto Walk (daycare steps), Auto Battle (EV farm), Auto Alpha, Auto Gyomei (Hashira trial),
 -- anti-AFK, auto reconnect, Discord reports and low graphics.
 
-local VERSION = "v3.3"
+local VERSION = "v3.4"
 local CHANGES = table.concat({
+	"v3.4",
+	"• New Teleport tab: Centers, Shops, Gyms, Raids & Bosses, Hashira, NPCs & Services, Farming, Alphas,",
+	"  Hunt Animemon (best grass for each one), EV Training (best grass per stat) and Maps.",
+	"  Everything comes from the game's map data, so nothing is searched while you play.",
+	"• Search box, Back to where I was, Nearest Center and Heal now (talks to the counter, comes back).",
+	"• Live: Broly red rift, Garou (grass and NPC) and Alpha Swarm, read from the game.",
+	"• New Misc tab: your position (copy it), Rejoin, Server hop and Shiny alert.",
+	"• Alpha grass spots avoid trainers' sight lines (Hanami and Chad spots moved).",
 	"v3.3",
 	"• While every picked Alpha is respawning, Auto Walk keeps making daycare steps.",
 	"• Discord alert when an Alpha is beaten or caught; Alpha count in the reports.",
@@ -87,6 +95,8 @@ local Config = {
 	GyomeiSlot = 2,
 	GyomeiMove = 2,
 	GyomeiMenus = false,
+	HealBack = true,
+	ShinyAlert = true,
 }
 pcall(function()
 	if isfile and isfile(CONFIG_FILE) then
@@ -231,6 +241,7 @@ local function duration(seconds)
 end
 
 ---------------------------------------------------------------- input helpers
+local notify = function() end -- on-screen message; set once the UI is loaded
 local function press(key, down)
 	pcall(function()
 		VirtualInputManager:SendKeyEvent(down, key, false, game)
@@ -667,7 +678,19 @@ if type(BattleUI) == "table" then
 		or { ChooseAction = BattleUI.ChooseAction, Finish = BattleUI.Finish }
 	local originalChoose = BattleUI.__slowHubOriginal.ChooseAction
 	local originalFinish = BattleUI.__slowHubOriginal.Finish
+	local shinySeen = setmetatable({}, { __mode = "k" })
 	BattleUI.ChooseAction = function(self, mon, bag, battle, ...)
+		if alive and battle and battle.wild and Config.ShinyAlert and not shinySeen[battle] then
+			local foe = foeOf(battle)
+			if foe and foe.shiny and foe.shiny ~= 0 and foe.shiny ~= false then
+				shinySeen[battle] = true
+				local name = speciesName(foe.species)
+				notify("✨ Shiny!", "Shiny " .. name .. " in this battle")
+				if Config.WebhookEnabled and Config.WebhookAlerts then
+					task.spawn(sendWebhook, "✨ Shiny " .. name .. " appeared", 16776960)
+				end
+			end
+		end
 		if alive and battle and battle.wild and (Config.AutoBattle or Config.AutoAlpha) then
 			local foe = foeOf(battle)
 			if Config.AutoAlpha then
@@ -734,9 +757,9 @@ end
 -- walkable encounter tiles of the box row by row (1 = walk here), taken from the game's map data.
 local ALPHA_SPOTS = {
 	{ id = "rocklee", map = "route01", lv = 6, x1 = 5, y1 = 25, x2 = 13, y2 = 28, cx = 9, cy = 27,
-		mask = "111111011/111111111/111111111/111111111" },
+		mask = "111100011/111111111/111111111/111111111" },
 	{ id = "nezuko", map = "route03", lv = 7, x1 = 19, y1 = 9, x2 = 27, y2 = 12, cx = 23, cy = 11,
-		mask = "111111111/111111111/111111111/111111111" },
+		mask = "111111111/000111111/111111111/111111111" },
 	{ id = "koby", map = "route02", lv = 8, x1 = 10, y1 = 18, x2 = 12, y2 = 22, cx = 11, cy = 20,
 		mask = "111/111/111/111/111" },
 	{ id = "gaara", map = "route05", lv = 14, x1 = 8, y1 = 15, x2 = 16, y2 = 16, cx = 12, cy = 16,
@@ -748,13 +771,13 @@ local ALPHA_SPOTS = {
 	{ id = "bakugo", map = "hosu", lv = 33, x1 = 32, y1 = 14, x2 = 40, y2 = 16, cx = 38, cy = 15,
 		mask = "111111111/111101111/111111111" },
 	{ id = "greed", map = "gruta_b1f", lv = 34, x1 = 2, y1 = 2, x2 = 10, y2 = 10, cx = 6, cy = 5,
-		mask = "111111111/111111110/111111111/111111111/111111111/111111111/111111111/000000111/000000111" },
-	{ id = "hanami", map = "bosque_bruxas", lv = 36, x1 = 18, y1 = 6, x2 = 23, y2 = 7, cx = 21, cy = 6,
-		mask = "111111/111111" },
+		mask = "111111111/110111110/111111111/111111111/111111111/111111111/111111111/000000111/000000111" },
+	{ id = "hanami", map = "bosque_bruxas", lv = 36, x1 = 3, y1 = 25, x2 = 6, y2 = 27, cx = 4, cy = 26,
+		mask = "1111/1111/1111" },
 	{ id = "levi", map = "route09", lv = 45, x1 = 3, y1 = 28, x2 = 6, y2 = 30, cx = 4, cy = 29,
 		mask = "1111/1111/1110" },
-	{ id = "chad", map = "karakura", lv = 53, x1 = 40, y1 = 13, x2 = 44, y2 = 16, cx = 42, cy = 15,
-		mask = "11110/11111/11110/11111" },
+	{ id = "chad", map = "karakura", lv = 53, x1 = 9, y1 = 25, x2 = 14, y2 = 26, cx = 11, cy = 26,
+		mask = "111111/111111" },
 	{ id = "kanao", map = "rukongai", lv = 56, x1 = 2, y1 = 29, x2 = 10, y2 = 35, cx = 6, cy = 32,
 		mask = "111111111/111111111/111111111/111111111/111111111/111111111/111111111" },
 	{ id = "reiner", map = "hm_dunas", lv = 61, x1 = 47, y1 = 9, x2 = 51, y2 = 12, cx = 49, cy = 11,
@@ -1001,6 +1024,7 @@ end)
 -- End:   closes the prize screen, skips the dialog and starts again.
 -- If the server refuses the direct start 3 times, it uses the menus (Goto > PROVAS > Gyomei > Jogar > SIM).
 local RaidRemote = ReplicatedStorage:FindFirstChild("AA_Raid")
+local talkButton
 local GOTO = { map = "hashira_campo", x = 56, y = 20, standX = 56, standY = 21, face = "up" }
 
 local RaidBattle = safeRequire(GameFolder.Client:FindFirstChild("RaidBattle"))
@@ -1239,6 +1263,17 @@ local function startDirect()
 	return false, tostring(res)
 end
 
+-- the game's "talk" button (shows up when you face someone or something you can use)
+talkButton = function()
+	local c = canvas()
+	local touch = c and c:FindFirstChild("Touch")
+	local talk = touch and touch:FindFirstChild("Toque") and touch.Toque:FindFirstChild("Acao")
+	talk = talk or (c and c:FindFirstChild("Acao", true))
+	if talk and talk:IsA("GuiButton") and visible(talk) then
+		return talk
+	end
+end
+
 local function talkToGoto()
 	goToGoto()
 	-- face Goto (he is right above the standing tile): a short tap only turns the character
@@ -1247,11 +1282,8 @@ local function talkToGoto()
 		tapKey(Enum.KeyCode.W, 0.06)
 		task.wait(0.3)
 	end
-	local c = canvas()
-	local touch = c and c:FindFirstChild("Touch")
-	local talk = touch and touch:FindFirstChild("Toque") and touch.Toque:FindFirstChild("Acao")
-	talk = talk or (c and c:FindFirstChild("Acao", true))
-	if talk and talk:IsA("GuiButton") and visible(talk) then
+	local talk = talkButton()
+	if talk then
 		gy.status = "Talking to Goto"
 		realClick(talk)
 		return true
@@ -1348,6 +1380,698 @@ task.spawn(function()
 		end
 	end
 end)
+
+---------------------------------------------------------------- teleport menu
+-- Every place below comes from the game's own map data (taken from a dump), so the hub never
+-- searches the game for anything: picking a place is just a table lookup and the game's warp.
+-- TP DATA BEGIN (generated by gen_tp.py from the game data; do not edit by hand)
+local TP_ORDER = { "Centers", "Shops", "Gyms", "Raids & Bosses", "Hashira", "NPCs & Services", "Farming", "Alphas", "Hunt Animemon", "EV Training", "Maps" }
+local TP = {
+	["Centers"] = {
+		{ "Diablo Oasis", "center_diablo", 5, 5, "up" },
+		{ "Wisteria Village", "center_glicinias", 5, 5, "up" },
+		{ "Fish-Man Island", "center_gyojin", 5, 5, "up" },
+		{ "Hashira Training Field", "center_hashira", 5, 5, "up" },
+		{ "Hosu", "center_hosu", 5, 5, "up" },
+		{ "Jingle Village", "center_jingle", 5, 5, "up" },
+		{ "Karakura Town", "center_karakura", 5, 5, "up" },
+		{ "Konoha", "center_konoha", 5, 5, "up" },
+		{ "Musutafu", "center_musu", 5, 5, "up" },
+		{ "Wave Village", "center_ondas", 5, 5, "up" },
+		{ "Paozu Clearing", "center_paozu", 5, 5, "up" },
+		{ "Sabaody Archipelago", "center_sabaody", 5, 5, "up" },
+		{ "Petal Tower", "center_torre", 5, 5, "up" },
+		{ "Mountain Center", "center_tsukimi", 5, 5, "up" },
+		{ "West City", "center_westcity", 5, 5, "up" },
+	},
+	["Shops"] = {
+		{ "Wisteria Village", "shop_glicinias", 1, 5, "up" },
+		{ "Fish-Man Island", "shop_gyojin", 1, 5, "up" },
+		{ "Hosu", "shop_hosu", 1, 5, "up" },
+		{ "Karakura Town", "shop_karakura", 1, 5, "up" },
+		{ "Konoha", "shop_konoha", 1, 5, "up" },
+		{ "Musutafu", "shop_musu", 1, 5, "up" },
+		{ "Wave Village", "shop_ondas", 1, 5, "up" },
+		{ "Sabaody Archipelago", "shop_sabaody", 1, 5, "up" },
+		{ "West City", "shop_westcity", 1, 5, "up" },
+		{ "Capsule Shop · West City", "wc_loja_capsulas", 1, 5, "up" },
+		{ "Hashira Training Shop (BP) · Goto", "hashira_campo", 56, 21, "up" },
+		{ "Crafting Room · Edison", "sala_crafting", 9, 4, "up" },
+	},
+	["Gyms"] = {
+		{ "Gym 1 · Kakashi", "gym_konoha", 10, 5, "up" },
+		{ "Gym 2 · Jinbe", "dojo_gyojin", 11, 11, "up" },
+		{ "Gym 3 · Endeavor", "agencia_treino", 7, 2, "up" },
+		{ "Gym 4 · Byakuya (rematch)", "torre_salao", 7, 6, "up" },
+		{ "Gym 5 · Shinobu", "ginasio_borboleta", 7, 3, "up" },
+		{ "Gym 6 · Vegeta", "wc_gravidade_3", 9, 5, "up" },
+	},
+	["Raids & Bosses"] = {
+		{ "Raid Machine · The Lookout", "hub_link", 9, 18, "up" },
+		{ "Legendary Raid Altar · The Lookout", "hub_link", 30, 24, "up" },
+		{ "Ace Fire Monument · Paozu Valley", "pz_vale", 42, 5, "up" },
+		{ "Yoriichi / Kokushibo Raid · Natagumo Cave", "natagumo_caverna", 28, 2, "up" },
+		{ "Garganta · Grimmjow (Diablo Dunes)", "rr_dunas", 32, 5, "up" },
+		{ "Garganta · Nelliel (Diablo Canyon)", "rr_canion", 14, 11, "up" },
+		{ "Nakime's Rift · Infinity Castle", "castelo_infinito", 3, 11, "left" },
+		{ "Garganta · Route 10", "route10", 25, 3, "up" },
+		{ "Garganta · Route 11", "route11", 21, 20, "up" },
+		{ "Poseidon · Throne of the Sea", "polvo_trono", 17, 7, "up" },
+		{ "Portal · Throne of the Sea", "polvo_trono", 10, 22, "left" },
+		{ "Altar · Dragon's Peak", "pk_topo", 14, 7, "up" },
+		{ "DIO · DIO's Mansion", "dio_hall", 8, 5, "up" },
+		{ "Gotenks · West City", "westcity", 25, 27, "up" },
+		{ "Hashira Trials · Goto", "hashira_campo", 56, 21, "up" },
+	},
+	["Hashira"] = {
+		{ "Goto (trials and BP shop)", "hashira_campo", 56, 21, "up" },
+		{ "Gyomei", "hashira_campo", 11, 28, "right" },
+		{ "Uzui", "hashira_campo", 54, 34, "up" },
+		{ "Obanai", "hashira_campo", 34, 33, "up" },
+		{ "Sanemi", "hashira_campo", 36, 10, "up" },
+		{ "Genya", "hashira_campo", 48, 15, "right" },
+		{ "Kagaya", "hashira_treino", 23, 17, "down" },
+		{ "Shinobu (Route 03)", "route03", 4, 10, "up" },
+		{ "Hashira Board", "hashira_campo", 55, 20, "up" },
+	},
+	["NPCs & Services"] = {
+		{ "Daycare · Fuji", "r07_hospedaria", 6, 4, "up" },
+		{ "Crafting · Edison", "sala_crafting", 9, 4, "up" },
+		{ "Crafting Machine", "sala_crafting", 5, 3, "up" },
+		{ "Alpha Swarm Board · The Lookout", "hub_link", 24, 24, "up" },
+		{ "Lookout Portal", "hub_link", 18, 20, "up" },
+		{ "Training Weights · Zoro", "torre_patio", 24, 14, "right" },
+		{ "Zabuza", "casa_zabuza", 3, 3, "left" },
+		{ "Endeavor", "agencia_treino", 7, 2, "up" },
+		{ "Garou (Hashira Center)", "center_hashira", 8, 6, "right" },
+		{ "Arcade · Musutafu", "musu_fliperama", 5, 3, "up" },
+		{ "Muzan spot 1 · Wisteria Forest", "route02", 7, 10, "up" },
+		{ "Muzan spot 2 · Wisteria Forest", "route02", 42, 24, "up" },
+		{ "Muzan spot 3 · Wisteria Forest", "route02", 15, 31, "up" },
+		{ "Muzan spot 4 · Wisteria Forest", "route02", 26, 51, "up" },
+		{ "Muzan spot 5 · Witches' Forest", "bosque_bruxas", 11, 5, "right" },
+		{ "Muzan spot 6 · Witches' Forest", "bosque_bruxas", 11, 23, "up" },
+		{ "Temple guards · Route 02 (South)", "route02s", 2, 12, "left" },
+		{ "Tartarus entrance · Route 08", "route08", 5, 10, "up" },
+		{ "Serpent Hideout · stairs", "esc_escada", 3, 8, "up" },
+		{ "Submerged Springs · entrance", "nas_entrada", 6, 8, "up" },
+	},
+	["Farming"] = {
+		{ "Gyojin Pearl · Sea Forest", "mar_floresta", 18, 28, "down" },
+		{ "Cave Crystal · Kota's Cave", "gruta_1f", 23, 8, "down" },
+		{ "Forest Moss · Beast Forest (North)", "mata_norte", 28, 29, "down" },
+		{ "Hosu Soot · Hosu", "hosu", 38, 15, "down" },
+		{ "Moon Dust · Mt. Tsukimi 1F", "tsukimi_1f", 16, 13, "down" },
+		{ "Musutafu Leaf · Route 06", "route06", 16, 17, "down" },
+		{ "Rukongai Tile · Rukongai", "rukongai", 8, 32, "down" },
+		{ "Sabaody Bubble · East Mangrove", "sab_mangue", 14, 16, "down" },
+		{ "Seireitei Seal · Seireitei Sewers", "esgoto_seireitei", 15, 11, "down" },
+		{ "Spirit Dust · Karakura Town", "karakura", 12, 26, "down" },
+		{ "U.S.J. Gear · Landslide Zone", "usj_deslizamento", 11, 8, "down" },
+		{ "Wave Salt · Wave Road", "estrada_ondas", 8, 19, "down" },
+		{ "White Sand · White Desert", "deserto_branco", 28, 25, "down" },
+		{ "Wisteria Pollen · Route 01", "route01", 9, 27, "down" },
+	},
+	["Alphas"] = {
+		{ "Rock Lee · Route 01 · Lv 6", "route01", 9, 27, "down" },
+		{ "Nezuko · Route 03 · Lv 7", "route03", 23, 11, "down" },
+		{ "Koby · Wisteria Forest · Lv 8", "route02", 11, 20, "down" },
+		{ "Gaara · Route 05 · Lv 14", "route05", 12, 16, "down" },
+		{ "Kisame · East Mangrove · Lv 20", "sab_mangue", 14, 16, "down" },
+		{ "Kiba · Beast Forest (South) · Lv 32", "mata_sul", 23, 37, "down" },
+		{ "Bakugo · Hosu · Lv 33", "hosu", 38, 15, "down" },
+		{ "Greed · Kota's Cave B1F · Lv 34", "gruta_b1f", 6, 5, "down" },
+		{ "Hanami · Witches' Forest · Lv 36", "bosque_bruxas", 4, 26, "down" },
+		{ "Levi Ackerman · Route 09 · Lv 45", "route09", 4, 29, "down" },
+		{ "Chad · Karakura Town · Lv 53", "karakura", 11, 26, "down" },
+		{ "Kanao · Rukongai · Lv 56", "rukongai", 6, 32, "down" },
+		{ "Reiner Braun · Dune Sea · Lv 61", "hm_dunas", 49, 11, "down" },
+		{ "Grimmjow · Forest of Menos (2) · Lv 63", "menos_2", 34, 26, "down" },
+		{ "Broly · Forest Depths · Lv 90", "menos_fundo", 17, 9, "down" },
+		{ "Monkey D. Garp · Paozu Trail · Lv 82", "pz_trilha", 16, 33, "down" },
+	},
+	["Hunt Animemon"] = {
+		{ "All Might · Paozu Trail · 12% · Lv 78-79", "pz_trilha", 16, 33, "down" },
+		{ "Android 18 · Snowy Forest · 11% · Lv 88-90", "rr_neve_floresta", 6, 21, "down" },
+		{ "Anya · Squad 4 Garden · 28% · Lv 52-54", "jardim_4div", 14, 25, "down" },
+		{ "Arlong · Octopus Grotto · 25% · Lv 50-50", "polvo_1f", 20, 19, "down" },
+		{ "Arthur Boyle · Route 10 · 30% · Lv 44-46", "route10", 18, 17, "down" },
+		{ "Askeladd · Beast Forest Lookout · 14% · Lv 26-28", "mata_mirante", 4, 12, "down" },
+		{ "Bakugo · Fire Zone · 47% · Lv 25-28", "usj_incendio", 4, 11, "down" },
+		{ "Broly · Diablo Canyon · 10% · Lv 86-89", "rr_canion", 29, 27, "down" },
+		{ "Buggy · East Mangrove · 25% · Lv 14-17", "sab_mangue", 14, 16, "down" },
+		{ "Chad · Dagoba Beach · 45% · Lv 43-44", "dagoba", 20, 6, "down" },
+		{ "Charmy · Karakura Town · 7% · Lv 48-50", "karakura", 12, 26, "down" },
+		{ "Dabi · Diablo Canyon · 10% · Lv 86-89", "rr_canion", 29, 27, "down" },
+		{ "Dio Brando · Route 10 · 50% · Lv 45-47", "route10", 27, 8, "down" },
+		{ "Doflamingo · Diablo Canyon · 9% · Lv 86-89", "rr_canion", 29, 27, "down" },
+		{ "Erza · Squad 4 Garden · 5% · Lv 52-54", "jardim_4div", 14, 25, "down" },
+		{ "Esdeath · Snowfield · 16% · Lv 87-90", "rr_neve_campo", 32, 6, "down" },
+		{ "Frost · Sunken Temple · 23% · Lv 50-50", "polvo_2f", 26, 25, "down" },
+		{ "Gaara · Landslide Zone · 35% · Lv 31-34", "usj_deslizamento", 11, 8, "down" },
+		{ "Gajeel · Dr. Gero's Lab · 20% · Lv 104-108", "rr_lab_1", 15, 12, "down" },
+		{ "Genos · Dr. Gero's Lab · 25% · Lv 104-108", "rr_lab_1", 15, 12, "down" },
+		{ "Gloxinia · Paozu Woods · 12% · Lv 80-81", "pz_bosque", 27, 29, "down" },
+		{ "Gotenks · Paozu Valley · 12% · Lv 79-80", "pz_vale", 31, 30, "down" },
+		{ "Greed · Mountain Zone · 50% · Lv 31-34", "usj_montanha", 12, 12, "down" },
+		{ "Grimmjow · Diablo Dunes · 10% · Lv 86-89", "rr_dunas", 15, 33, "down" },
+		{ "Gyomei · Kota's Cave B1F · 30% · Lv 29-31", "gruta_b1f", 17, 16, "down" },
+		{ "Hanami · Rukongai · 11% · Lv 51-53", "rukongai", 8, 32, "down" },
+		{ "Hidan · Lunar Crater · 30% · Lv 9-12", "tsukimi_cratera", 9, 4, "down" },
+		{ "Hisoka · Ice Cave · 21% · Lv 89-91", "rr_gelo_1", 16, 16, "down" },
+		{ "Ichigo · Karakura Town · 17% · Lv 47-50", "karakura", 12, 26, "down" },
+		{ "Inosuke · Beast Forest (North) · 35% · Lv 30-30", "mata_norte", 12, 8, "down" },
+		{ "Iruka · Beast Forest Lookout · 30% · Lv 26-28", "mata_mirante", 4, 12, "down" },
+		{ "Itachi · Route 07 · 5% · Lv 31-32", "route07", 14, 19, "down" },
+		{ "Jinbe · Octopus Grotto · 15% · Lv 50-50", "polvo_1f", 20, 19, "down" },
+		{ "Juvia · Octopus Grotto · 10% · Lv 50-50", "polvo_1f", 20, 19, "down" },
+		{ "Kabuto · Route 05 · 20% · Lv 8-11", "route05", 12, 16, "down" },
+		{ "Kanao · Beast Forest (North) · 35% · Lv 30-30", "mata_norte", 12, 8, "down" },
+		{ "Kashimo · Snowfield · 13% · Lv 87-90", "rr_neve_campo", 32, 6, "down" },
+		{ "Katakuri · Paozu Gorge · 9% · Lv 80-81", "pz_desfiladeiro", 26, 23, "down" },
+		{ "Kiba · Mountain Zone · 40% · Lv 31-31", "usj_montanha", 12, 12, "down" },
+		{ "Killua · Dr. Gero's Lab · 15% · Lv 104-108", "rr_lab_1", 15, 12, "down" },
+		{ "Kimimaro · Mt. Tsukimi 1F · 21% · Lv 8-9", "tsukimi_1f", 16, 13, "down" },
+		{ "Kirishima · Hosu · 15% · Lv 27-28", "hosu", 38, 15, "down" },
+		{ "Kisame · Wave Coast · 45% · Lv 12-14", "costa_ondas", 25, 19, "down" },
+		{ "Koby · Route 02 (South) · 20% · Lv 2-3", "route02s", 16, 10, "down" },
+		{ "Kurapika · Hashira Training Grounds · 3% · Lv 77-79", "hashira_treino", 30, 20, "down" },
+		{ "Levi Ackerman · Route 09 · 8% · Lv 43-43", "route09", 5, 16, "down" },
+		{ "Maki Zenin · Beast Forest (North) · 20% · Lv 30-30", "mata_norte", 12, 8, "down" },
+		{ "Megumi Fushiguro · Karakura Town (Night) · 25% · Lv 48-51", "karakura_noite", 42, 15, "down" },
+		{ "Mereoleona · Route 07 · 39% · Lv 30-33", "route07", 14, 19, "down" },
+		{ "Mikasa Ackerman · Snowy Forest · 15% · Lv 88-90", "rr_neve_floresta", 6, 21, "down" },
+		{ "Nami · Route 04 · 40% · Lv 6-8", "route04", 22, 15, "down" },
+		{ "Neito Monoma · Hosu · 12% · Lv 27-29", "hosu", 38, 15, "down" },
+		{ "Nel · Forest of Menos (1) · 13% · Lv 58-60", "menos_1", 21, 19, "down" },
+		{ "Nezuko · Wisteria Forest · 23% · Lv 2-5", "route02", 11, 20, "down" },
+		{ "Noelle · Route 06 · 40% · Lv 22-25", "route06", 16, 17, "down" },
+		{ "Okarun · Seireitei Sewers · 19% · Lv 51-54", "esgoto_seireitei", 15, 11, "down" },
+		{ "Orihime · Lunar Crater · 15% · Lv 10-12", "tsukimi_cratera", 9, 4, "down" },
+		{ "Page One · Paozu Valley · 14% · Lv 79-80", "pz_vale", 31, 30, "down" },
+		{ "Piccolo · Beast Forest (South) · 13% · Lv 33-35", "mata_sul", 27, 36, "down" },
+		{ "Reiner Braun · Route 10 · 35% · Lv 43-45", "route10", 9, 27, "down" },
+		{ "Rengoku · Hashira Training Grounds · 12% · Lv 78-81", "hashira_treino", 30, 20, "down" },
+		{ "Reze · Route 07 · 45% · Lv 30-32", "route07", 14, 19, "down" },
+		{ "Rimuru · Sunken Temple · 2% · Lv 50-50", "polvo_2f", 26, 25, "down" },
+		{ "Rock Lee · Route 01 · 55% · Lv 1-3", "route01", 9, 27, "down" },
+		{ "Rui · Mt. Natagumo · 7% · Lv 73-75", "natagumo", 13, 38, "down" },
+		{ "Rukia · Route 10 · 45% · Lv 45-47", "route10", 27, 8, "down" },
+		{ "Sakura · Squad 4 Garden · 10% · Lv 53-55", "jardim_4div", 32, 7, "down" },
+		{ "Sanemi · Squad 4 Garden · 19% · Lv 52-54", "jardim_4div", 14, 25, "down" },
+		{ "Sanji · Route 06 · 15% · Lv 23-25", "route06", 16, 17, "down" },
+		{ "Sesshomaru · Hashira Training Grounds · 17% · Lv 77-80", "hashira_treino", 30, 20, "down" },
+		{ "Shigaraki · Landslide Zone · 55% · Lv 31-34", "usj_deslizamento", 11, 8, "down" },
+		{ "Shino · Paozu Woods · 16% · Lv 80-81", "pz_bosque", 27, 29, "down" },
+		{ "Shinobu · Route 11 · 5% · Lv 69-71", "route11", 5, 45, "down" },
+		{ "Swamp Demon · Sunken Temple · 30% · Lv 50-50", "polvo_2f", 26, 25, "down" },
+		{ "Tanjiro · Wisteria Forest · 23% · Lv 2-5", "route02", 11, 20, "down" },
+		{ "Tsuyu · Wave Coast · 52% · Lv 12-14", "costa_ondas", 25, 19, "down" },
+		{ "Twice · Karakura Town · 8% · Lv 48-50", "karakura", 12, 26, "down" },
+		{ "Ulquiorra · Lunar Crater · 40% · Lv 9-11", "tsukimi_cratera", 9, 4, "down" },
+		{ "Uraume · Ice Cave · 25% · Lv 89-91", "rr_gelo_1", 16, 16, "down" },
+		{ "Usopp · Wave Road · 30% · Lv 11-13", "estrada_ondas", 8, 19, "down" },
+		{ "Uta · Squad 4 Garden · 29% · Lv 52-54", "jardim_4div", 14, 25, "down" },
+		{ "Vegeta · Mt. Tsukimi 1F · 17% · Lv 7-9", "tsukimi_1f", 16, 13, "down" },
+		{ "Yamcha · Route 03 · 60% · Lv 2-4", "route03", 23, 11, "down" },
+		{ "Zabuza · Route 10 · 25% · Lv 44-46", "route10", 18, 17, "down" },
+		{ "Zenitsu · Storm Zone · 55% · Lv 31-34", "usj_tempestade", 12, 12, "down" },
+	},
+	["EV Training"] = {
+		{ "HP · Witches' Forest · +0.31 per battle · Lv 29+", "bosque_bruxas", 4, 26, "down" },
+		{ "Attack · Route 10 · +1.25 per battle · Lv 44+", "route10", 18, 17, "down" },
+		{ "Defense · Kota's Cave B1F · +0.50 per battle · Lv 29+", "gruta_b1f", 17, 16, "down" },
+		{ "Sp. Atk · Ice Cave · +0.90 per battle · Lv 89+", "rr_gelo_1", 16, 16, "down" },
+		{ "Sp. Def · Wave Coast · +0.45 per battle · Lv 12+", "costa_ondas", 25, 19, "down" },
+		{ "Speed · Beast Forest (South) · +1.10 per battle · Lv 27+", "mata_sul", 42, 16, "down" },
+	},
+	["Maps"] = {
+		{ "Above the Dome", "ln_cupula", 13, 19, "down" },
+		{ "Akari Hamlet", "akari", 14, 9, "down" },
+		{ "Beast Forest (North)", "mata_norte", 46, 22, "down" },
+		{ "Beast Forest (South)", "mata_sul", 54, 14, "down" },
+		{ "Beast Forest Lookout", "mata_mirante", 11, 14, "down" },
+		{ "CP0 Iron Ship", "edi4_conves", 20, 3, "down" },
+		{ "Cairo Street", "dio_rua", 12, 7, "down" },
+		{ "Coral Hill", "gyo_coral", 6, 24, "down" },
+		{ "Dagoba Beach", "dagoba", 1, 2, "down" },
+		{ "Diablo Canyon", "rr_canion", 7, 38, "down" },
+		{ "Diablo Dunes", "rr_dunas", 33, 38, "down" },
+		{ "Diablo Oasis", "rr_oasis", 8, 9, "down" },
+		{ "Dr. Gero's Lab", "rr_lab_1", 14, 22, "down" },
+		{ "Dragon's Peak", "pk_escadaria", 11, 108, "down" },
+		{ "Dragon's Peak (2)", "pk_topo", 14, 24, "down" },
+		{ "Dune Sea", "hm_dunas", 54, 13, "down" },
+		{ "East Mangrove", "sab_mangue", 1, 16, "down" },
+		{ "Fake Karakura", "karakura_falsa", 36, 20, "down" },
+		{ "Fire Zone", "usj_incendio", 1, 1, "down" },
+		{ "Fish-Man District", "gyo_distrito", 24, 10, "down" },
+		{ "Fish-Man Island", "gyojin", 28, 30, "down" },
+		{ "Flood Zone", "usj_inundacao", 21, 16, "down" },
+		{ "Forest Depths", "menos_fundo", 13, 18, "down" },
+		{ "Forest of Menos (1)", "menos_1", 34, 32, "down" },
+		{ "Forest of Menos (2)", "menos_2", 7, 22, "down" },
+		{ "Fossil Cave", "natagumo_caverna", 28, 2, "down" },
+		{ "Gate of Las Noches", "hm_portao", 1, 13, "down" },
+		{ "Great Bridge", "ponte_ondas", 1, 5, "down" },
+		{ "Ground Beta", "gb", 21, 32, "down" },
+		{ "Hashira Training Field", "hashira_campo", 42, 7, "down" },
+		{ "Hashira Training Grounds", "hashira_treino", 11, 21, "down" },
+		{ "Hosu", "hosu", 11, 21, "down" },
+		{ "Hueco Mundo", "hm_chegada", 10, 1, "down" },
+		{ "Ice Cave", "rr_gelo_1", 14, 22, "down" },
+		{ "Ice Cave (2)", "rr_gelo_2", 3, 2, "down" },
+		{ "Jingle Village", "rr_jingle", 14, 25, "down" },
+		{ "Karakura Docks", "karakura_doca", 15, 2, "down" },
+		{ "Karakura Town", "karakura", 13, 8, "down" },
+		{ "Karakura Town (Night)", "karakura_noite", 40, 10, "down" },
+		{ "Konoha", "konoha", 23, 26, "down" },
+		{ "Kota's Cave", "gruta_1f", 19, 18, "down" },
+		{ "Kota's Cave B1F", "gruta_b1f", 5, 3, "down" },
+		{ "Kota's Secret Base", "gruta_topo", 14, 11, "down" },
+		{ "Landslide Zone", "usj_deslizamento", 1, 9, "down" },
+		{ "Las Noches", "ln_ceu_falso", 7, 10, "down" },
+		{ "Lawless Area", "sab_semlei", 29, 7, "down" },
+		{ "Lunar Crater", "tsukimi_cratera", 10, 13, "down" },
+		{ "Monument Terrace", "monumento", 13, 9, "down" },
+		{ "Mountain Zone", "usj_montanha", 1, 8, "down" },
+		{ "Mt. Natagumo", "natagumo", 13, 8, "down" },
+		{ "Mt. Tsukimi 1F", "tsukimi_1f", 16, 12, "down" },
+		{ "Mt. Tsukimi 1F (2)", "tsukimi_sala", 4, 6, "down" },
+		{ "Mt. Tsukimi B1F", "tsukimi_b1f", 3, 4, "down" },
+		{ "Mt. Tsukimi B2F", "tsukimi_b2f", 21, 2, "down" },
+		{ "Muscle Tower", "rr_torre_base", 15, 7, "down" },
+		{ "Musutafu", "musutafu", 35, 17, "down" },
+		{ "Obstacle Race", "cor_minas", 4, 54, "down" },
+		{ "Obstacle Race (2)", "cor_queda", 16, 1, "down" },
+		{ "Obstacle Race (3)", "cor_robos", 8, 54, "down" },
+		{ "Octopus Grotto", "polvo_1f", 19, 4, "down" },
+		{ "Paozu Clearing", "pz_clareira", 30, 19, "down" },
+		{ "Paozu Gorge", "pz_desfiladeiro", 17, 1, "down" },
+		{ "Paozu Trail", "pz_trilha", 1, 33, "down" },
+		{ "Paozu Valley", "pz_vale", 23, 38, "down" },
+		{ "Paozu Woods", "pz_bosque", 21, 42, "down" },
+		{ "Pilaf's Castle", "rr_pilaf_portao", 26, 12, "down" },
+		{ "Quartz Grove", "hm_quartzo", 38, 20, "down" },
+		{ "Red Ribbon HQ", "rr_qg_patio", 21, 5, "down" },
+		{ "Red Ribbon Outpost", "rr_posto", 16, 8, "down" },
+		{ "Repentance Bridge", "ponte_renji", 6, 1, "down" },
+		{ "Route 01", "route01", 9, 1, "down" },
+		{ "Route 02 (North)", "route02n", 9, 1, "down" },
+		{ "Route 02 (South)", "route02s", 15, 16, "down" },
+		{ "Route 03", "route03", 6, 5, "down" },
+		{ "Route 04", "route04", 38, 8, "down" },
+		{ "Route 05", "route05", 38, 14, "down" },
+		{ "Route 06", "route06", 10, 1, "down" },
+		{ "Route 07", "route07", 4, 10, "down" },
+		{ "Route 08", "route08", 23, 1, "down" },
+		{ "Route 09", "route09", 20, 16, "down" },
+		{ "Route 10", "route10", 46, 19, "down" },
+		{ "Route 11", "route11", 15, 2, "down" },
+		{ "Ruins Zone", "usj_ruinas", 1, 16, "down" },
+		{ "Ruins of Negal", "hm_negal", 14, 30, "down" },
+		{ "Rukongai", "rukongai", 12, 16, "down" },
+		{ "Sabaody Archipelago", "sabaody", 39, 14, "down" },
+		{ "Sabaody Park", "sab_parque", 11, 6, "down" },
+		{ "Sabaody Shipyards", "sab_estaleiro", 8, 15, "down" },
+		{ "Sacred Lake", "r02_lago", 10, 10, "down" },
+		{ "Sea Forest", "mar_floresta", 24, 6, "down" },
+		{ "Sea of Sand", "rr_mar_areia", 24, 23, "down" },
+		{ "Seireitei", "seireitei", 40, 45, "down" },
+		{ "Seireitei Sewers", "esgoto_seireitei", 27, 2, "down" },
+		{ "Snowfield", "rr_neve_campo", 8, 22, "down" },
+		{ "Snowy Forest", "rr_neve_floresta", 10, 9, "down" },
+		{ "Sokyoku Hill", "sokyoku", 14, 24, "down" },
+		{ "Sokyoku Hill (2)", "sokyoku_subida", 13, 1, "down" },
+		{ "Squad 4 Garden", "jardim_4div", 9, 7, "down" },
+		{ "Storm Zone", "usj_tempestade", 22, 16, "down" },
+		{ "Suna Ruins", "rr_ruina_suna", 14, 26, "down" },
+		{ "Sunken Springs - Hidden Valley", "nas_vale", 30, 1, "down" },
+		{ "Sunken Temple", "polvo_2f", 21, 3, "down" },
+		{ "Throne of the Sea", "polvo_trono", 17, 42, "down" },
+		{ "Tower Courtyard", "torre_patio", 23, 8, "down" },
+		{ "Tres Cifras", "ln_tres_cifras", 20, 11, "down" },
+		{ "U.A. High School", "ua", 32, 15, "down" },
+		{ "U.A. Stadium", "estadio_arena", 1, 17, "down" },
+		{ "U.A. Stadium (2)", "estadio_fora", 13, 14, "down" },
+		{ "U.S.J.", "usj_fora", 11, 5, "down" },
+		{ "U.S.J. Central Plaza", "usj_praca", 43, 44, "down" },
+		{ "Undersea Route", "undersea", 5, 1, "down" },
+		{ "Vizard Training Ground", "vz_subsolo", 12, 2, "down" },
+		{ "Wave Coast", "costa_ondas", 1, 7, "down" },
+		{ "Wave Road", "estrada_ondas", 22, 33, "down" },
+		{ "Wave Village", "vila_ondas", 32, 13, "down" },
+		{ "West City", "westcity", 10, 9, "down" },
+		{ "White Desert", "deserto_branco", 3, 47, "down" },
+		{ "Wild Cats' Lodge", "mata_alojamento", 21, 4, "down" },
+		{ "Wind Canyon", "hm_canion", 15, 5, "down" },
+		{ "Wisteria Forest", "route02", 37, 1, "down" },
+		{ "Wisteria Village", "glicinias", 26, 10, "down" },
+		{ "Witches' Forest", "bosque_bruxas", 32, 15, "down" },
+	},
+}
+local TP_NEAR = {
+	agencia_andar1 = "Musutafu", agencia_andar2 = "Musutafu", agencia_andar3 = "Musutafu", agencia_treino = "Musutafu", akari = "Wisteria Village", apto_orihime = "Karakura Town",
+	arm_balancas = "Wave Village", arm_barris = "Wave Village", arm_cofre = "Wave Village", arm_docas = "Wave Village", arm_escritorio = "Wave Village", arm_escuro = "Wave Village",
+	arm_quarto = "Wave Village", arm_vigias = "Wave Village", armazem_gato = "Wave Village", bar_shakky = "Sabaody Archipelago", bol_abismo = "Fish-Man Island", bol_arena = "Fish-Man Island",
+	bol_atrio = "Fish-Man Island", bol_canal = "Fish-Man Island", bol_coracao = "Fish-Man Island", bol_ouricos = "Fish-Man Island", bol_vestibulo = "Fish-Man Island", bosque_bruxas = "Wisteria Village",
+	cafe_sereia = "Fish-Man Island", campo_treino = "Karakura Town", casa = "Wisteria Village", casa_asano = "Karakura Town", casa_kukaku = "Karakura Town", casa_ondas_a = "Wave Village",
+	casa_ondas_b = "Wave Village", casa_tazuna = "Konoha", casa_zabuza = "Wave Village", center_diablo = "Diablo Oasis", center_glicinias = "Wisteria Village", center_gyojin = "Fish-Man Island",
+	center_hashira = "Hashira Training Field", center_hosu = "Hosu", center_jingle = "Jingle Village", center_karakura = "Karakura Town", center_konoha = "Konoha", center_musu = "Musutafu",
+	center_ondas = "Wave Village", center_paozu = "Paozu Clearing", center_sabaody = "Sabaody Archipelago", center_torre = "Petal Tower", center_tsukimi = "Mountain Center", center_westcity = "West City",
+	cli_kurosaki = "Karakura Town", cli_kurosaki_2f = "Karakura Town", cor_minas = "Musutafu", cor_queda = "Musutafu", cor_robos = "Musutafu", costa_ondas = "Konoha",
+	dagoba = "Musutafu", dangai = "Karakura Town", db6_garganta = "Diablo Oasis", deserto_branco = "Karakura Town", dio_garganta = "Karakura Town", dio_hall = "Karakura Town",
+	dio_rua = "Karakura Town", dojo_coral = "Fish-Man Island", dojo_gyojin = "Fish-Man Island", edi4_conves = "Sabaody Archipelago", edi4_lab = "Sabaody Archipelago", esc_biblioteca = "Konoha",
+	esc_cela41 = "Konoha", esc_celas = "Konoha", esc_cupula = "Konoha", esc_duto = "Konoha", esc_escada = "Konoha", esc_lab_fim = "Konoha",
+	esc_labirinto = "Konoha", esc_laboratorio = "Konoha", esc_laminas = "Konoha", esc_ossos = "Konoha", esc_ritual = "Konoha", esc_templo = "Konoha",
+	esc_velas = "Konoha", escola_corredor = "Karakura Town", escola_hall = "Karakura Town", escola_sala = "Karakura Town", esgoto_camara = "Karakura Town", esgoto_seireitei = "Karakura Town",
+	estadio_arena = "Musutafu", estadio_corrida = "Musutafu", estadio_fora = "Musutafu", estadio_vestiario = "Musutafu", estrada_ondas = "Konoha", gate_bosque_n = "Konoha",
+	gate_bosque_s = "Wisteria Village", gb = "Musutafu", ginasio_borboleta = "Wisteria Village", glicinias = "Wisteria Village", gruta = "Wisteria Village", gruta_1f = "Musutafu",
+	gruta_b1f = "Musutafu", gruta_topo = "Musutafu", gym_konoha = "Konoha", gyo_coral = "Fish-Man Island", gyo_dist_barraco = "Fish-Man Island", gyo_dist_casa = "Fish-Man Island",
+	gyo_distrito = "Fish-Man Island", gyo_fabrica = "Fish-Man Island", gyo_int_amarela = "Fish-Man Island", gyo_int_azul = "Fish-Man Island", gyo_int_coral = "Fish-Man Island", gyo_int_laranja = "Fish-Man Island",
+	gyo_int_lilas = "Fish-Man Island", gyo_int_verde = "Fish-Man Island", gyo_mansao = "Fish-Man Island", gyo_mansao_2f = "Fish-Man Island", gyo_mansao_b = "Fish-Man Island", gyo_prisao_int = "Fish-Man Island",
+	gyojin = "Fish-Man Island", hashira_campo = "Hashira Training Field", hashira_treino = "Hashira Training Field", hm_canion = "Karakura Town", hm_chegada = "Karakura Town", hm_dunas = "Karakura Town",
+	hm_negal = "Karakura Town", hm_portao = "Karakura Town", hm_quartzo = "Karakura Town", hmn_cabana = "Karakura Town", hosu = "Hosu", hosu_hospital = "Hosu",
+	hosu_idaten = "Hosu", hosu_manual = "Hosu", ht_casa_sanemi = "Hashira Training Field", ht_casa_uzui = "Hashira Training Field", ht_dojo_obanai = "Hashira Training Field", ht_templo_gyomei = "Hashira Training Field",
+	itachi_garganta = "Wisteria Village", jardim_4div = "Karakura Town", jd_enfermaria = "Karakura Town", k_academia = "Konoha", k_cartografo = "Konoha", k_casa_haru = "Karakura Town",
+	k_casa_hiro = "Karakura Town", k_casa_kenta = "Karakura Town", k_casa_kunieda = "Karakura Town", k_casa_n = "Konoha", k_casa_ogawa = "Karakura Town", k_casa_ryohei = "Karakura Town",
+	k_casa_tanaka = "Karakura Town", k_gabinete = "Konoha", k_glic_casa = "Wisteria Village", k_glicinia = "Wisteria Village", k_hashira = "Wisteria Village", k_ichiraku = "Konoha",
+	karakura = "Karakura Town", karakura_doca = "Karakura Town", karakura_falsa = "Karakura Town", karakura_noite = "Karakura Town", kf_ceu = "Karakura Town", konoha = "Konoha",
+	kota_cabana = "Musutafu", kukaku_porao = "Karakura Town", lab = "Wisteria Village", ln_arena_cirucci = "Karakura Town", ln_arena_dordoni = "Karakura Town", ln_arena_gantenbainne = "Karakura Town",
+	ln_ceu_falso = "Karakura Town", ln_cupula = "Karakura Town", ln_deposito = "Karakura Town", ln_escuro = "Karakura Town", ln_lab = "Karakura Town", ln_torre_1 = "Karakura Town",
+	ln_torre_2 = "Karakura Town", ln_torre_3 = "Karakura Town", ln_torre_vazia = "Karakura Town", ln_tres_cifras = "Karakura Town", lua_garganta = "Wisteria Village", mar_floresta = "Fish-Man Island",
+	mata_alojamento = "Musutafu", mata_lodge_in = "Musutafu", mata_mirante = "Musutafu", mata_norte = "Musutafu", mata_sul = "Musutafu", menos_1 = "Karakura Town",
+	menos_2 = "Karakura Town", menos_fundo = "Karakura Town", monumento = "Konoha", musu_agencia = "Musutafu", musu_casa = "Musutafu", musu_estacao = "Hosu",
+	musu_fliperama = "Musutafu", musu_flores = "Musutafu", musu_kiyashi = "Musutafu", musu_lab = "Musutafu", musu_link = "Musutafu", musu_sobrado = "Musutafu",
+	musu_sobrado_2f = "Musutafu", musutafu = "Musutafu", nas_casa_pescador = "Musutafu", nas_entrada = "Musutafu", nas_funda_a = "Musutafu", nas_funda_b = "Musutafu",
+	nas_funda_c = "Musutafu", nas_gruta_lore = "Musutafu", nas_poco = "Musutafu", nas_raizes_a = "Musutafu", nas_raizes_b = "Musutafu", nas_secreta = "Musutafu",
+	nas_terraco = "Musutafu", nas_vale = "Musutafu", natagumo = "Wisteria Village", natagumo_caverna = "Wisteria Village", pk_escadaria = "Paozu Clearing", pk_topo = "Paozu Clearing",
+	polvo_1f = "Fish-Man Island", polvo_2f = "Fish-Man Island", polvo_trono = "Fish-Man Island", ponte_ondas = "Wave Village", ponte_renji = "Petal Tower", pz_bosque = "Paozu Clearing",
+	pz_casa_cupula = "Paozu Clearing", pz_casa_gohan = "Paozu Clearing", pz_casa_goku = "Paozu Clearing", pz_clareira = "Paozu Clearing", pz_desfiladeiro = "West City", pz_trilha = "Wisteria Village",
+	pz_vale = "Paozu Clearing", quarto = "Wisteria Village", r02_lago = "Wisteria Village", r02s_casa = "Wisteria Village", r07_hospedaria = "Musutafu", r09_cabana = "Hosu",
+	r10_garganta = "Karakura Town", rk_casa_anciao = "Karakura Town", rk_casa_cha = "Karakura Town", rk_casa_familia = "Karakura Town", rota1 = "Wisteria Village", route01 = "Wisteria Village",
+	route02 = "Wisteria Village", route02n = "Konoha", route02s = "Wisteria Village", route03 = "Wisteria Village", route04 = "Mountain Center", route05 = "Sabaody Archipelago",
+	route06 = "Fish-Man Island", route07 = "Musutafu", route08 = "Musutafu", route09 = "Hosu", route10 = "Karakura Town", route11 = "Wisteria Village",
+	rr_barraca_lab = "Diablo Oasis", rr_barraca_m1 = "Diablo Oasis", rr_barraca_m2 = "Diablo Oasis", rr_canion = "Diablo Oasis", rr_dunas = "Diablo Oasis", rr_gelo_1 = "Jingle Village",
+	rr_gelo_2 = "Jingle Village", rr_jingle = "Jingle Village", rr_jingle_casa_1 = "Jingle Village", rr_jingle_casa_2 = "Jingle Village", rr_jingle_casa_3 = "Jingle Village", rr_jingle_casa_4 = "Jingle Village",
+	rr_jingle_casa_5 = "Jingle Village", rr_lab_1 = "Jingle Village", rr_lab_2 = "Jingle Village", rr_mar_areia = "Diablo Oasis", rr_neve_campo = "Diablo Oasis", rr_neve_floresta = "Jingle Village",
+	rr_oasis = "Diablo Oasis", rr_pilaf_porao = "Diablo Oasis", rr_pilaf_portao = "Diablo Oasis", rr_pilaf_salao = "Diablo Oasis", rr_pilaf_torre = "Diablo Oasis", rr_posto = "Diablo Oasis",
+	rr_qg_fabrica = "Diablo Oasis", rr_qg_patio = "Diablo Oasis", rr_qg_red = "Diablo Oasis", rr_ruina_suna = "Diablo Oasis", rr_torre_1 = "Jingle Village", rr_torre_2 = "Jingle Village",
+	rr_torre_3 = "Jingle Village", rr_torre_4 = "Jingle Village", rr_torre_5 = "Jingle Village", rr_torre_base = "Jingle Village", rr_torre_porao = "Jingle Village", rr_yamcha_toca = "Diablo Oasis",
+	rukongai = "Karakura Town", ryugu = "Fish-Man Island", ryugu_2f = "Fish-Man Island", ryugu_cofre = "Fish-Man Island", ryugu_oeste = "Fish-Man Island", ryugu_trono = "Fish-Man Island",
+	ryugu_tunel = "Fish-Man Island", sab_estaleiro = "Sabaody Archipelago", sab_int_branca = "Sabaody Archipelago", sab_int_branca2 = "Sabaody Archipelago", sab_int_creme = "Sabaody Archipelago", sab_int_lilas = "Sabaody Archipelago",
+	sab_int_oficina = "Sabaody Archipelago", sab_int_parque = "Sabaody Archipelago", sab_int_pedra = "Sabaody Archipelago", sab_int_rosa = "Sabaody Archipelago", sab_int_verde = "Sabaody Archipelago", sab_leilao = "Sabaody Archipelago",
+	sab_mangue = "Sabaody Archipelago", sab_parque = "Sabaody Archipelago", sab_semlei = "Sabaody Archipelago", sabaody = "Sabaody Archipelago", sala_crafting = "Diablo Oasis", seireitei = "Karakura Town",
+	shop_glicinias = "Wisteria Village", shop_gyojin = "Fish-Man Island", shop_hosu = "Hosu", shop_karakura = "Karakura Town", shop_konoha = "Konoha", shop_musu = "Musutafu",
+	shop_ondas = "Wave Village", shop_sabaody = "Sabaody Archipelago", shop_westcity = "West City", sokyoku = "Petal Tower", sokyoku_subida = "Petal Tower", ss_quartel1 = "Karakura Town",
+	ss_quartel2 = "Karakura Town", ss_quartel3 = "Karakura Town", tar_atrio = "Musutafu", tar_controle = "Musutafu", tar_corredor_cameras = "Musutafu", tar_lavanderia = "Musutafu",
+	tar_portaria = "Musutafu", tar_provas = "Musutafu", tar_refeitorio = "Musutafu", tar_visitas = "Musutafu", templo_salao = "Wisteria Village", torre_patio = "Petal Tower",
+	torre_sala1 = "Petal Tower", torre_sala2 = "Petal Tower", torre_sala3 = "Petal Tower", torre_sala4 = "Petal Tower", torre_salao = "Petal Tower", tsukimi_1f = "Mountain Center",
+	tsukimi_b1f = "Mountain Center", tsukimi_b2f = "Sabaody Archipelago", tsukimi_cratera = "Sabaody Archipelago", tsukimi_sala = "Mountain Center", ua = "Musutafu", ua_1a = "Musutafu",
+	ua_gama = "Musutafu", ua_hall = "Musutafu", ua_oficina = "Musutafu", ua_prof = "Musutafu", undersea = "Fish-Man Island", urahara_loja = "Karakura Town",
+	vila = "Wisteria Village", vila_ondas = "Wave Village", vizinha = "Wisteria Village", vz_dentro = "Karakura Town", vz_subsolo = "Karakura Town", wc_capsule = "West City",
+	wc_casa_1 = "West City", wc_casa_2 = "West City", wc_gravidade_1 = "West City", wc_gravidade_2 = "West City", wc_gravidade_3 = "West City", wc_loja_capsulas = "West City",
+	westcity = "West City",
+}
+local TP_FENDAS = { pz_bosque = { 24, 40, "up" }, pz_desfiladeiro = { 9, 22, "up" }, pz_vale = { 10, 31, "up" }, rr_canion = { 17, 25, "up" }, rr_dunas = { 27, 34, "up" }, rr_neve_campo = { 8, 22, "up" } }
+local TP_GAROU_GRASS = { deserto_branco = { 28, 25, "down" }, hashira_campo = { 8, 35, "down" }, hashira_treino = { 30, 20, "down" }, hm_canion = { 15, 23, "down" }, hm_dunas = { 49, 11, "down" }, menos_1 = { 21, 19, "down" }, natagumo = { 13, 38, "down" }, route11 = { 5, 45, "down" } }
+local TP_GAROU_NPC = { deserto_branco = { 28, 29, "up" }, glicinias = { 17, 16, "up" }, hashira_campo = { 28, 25, "up" }, hashira_treino = { 24, 17, "up" }, hm_canion = { 15, 20, "up" }, hm_dunas = { 11, 20, "up" }, hosu = { 28, 20, "up" }, karakura = { 34, 17, "up" }, menos_1 = { 23, 22, "up" }, natagumo = { 27, 27, "up" }, route11 = { 18, 35, "up" }, rukongai = { 18, 24, "up" } }
+local TP_SWARM = { bosque_bruxas = { 4, 26, "down" }, gruta_b1f = { 17, 16, "down" }, hm_dunas = { 49, 11, "down" }, hosu = { 38, 15, "down" }, karakura = { 12, 26, "down" }, mata_sul = { 27, 36, "down" }, menos_2 = { 33, 24, "down" }, menos_fundo = { 17, 9, "down" }, route01 = { 9, 27, "down" }, route02 = { 11, 20, "down" }, route03 = { 23, 11, "down" }, route05 = { 12, 16, "down" }, route09 = { 5, 33, "down" }, rukongai = { 8, 32, "down" }, sab_mangue = { 14, 16, "down" } }
+local TP_SWARM_HOURS = { 15, 23 }
+local TP_TITLE = {
+	agencia_andar1 = "Endeavor Agency", agencia_andar2 = "Endeavor Agency", agencia_andar3 = "Endeavor Agency", agencia_treino = "Endeavor Agency - Training Room",
+	akari = "Akari Hamlet", apto_orihime = "Karakura Town", arm_balancas = "Gato's Warehouse", arm_barris = "Gato's Warehouse",
+	arm_cofre = "Gato's Vault", arm_docas = "Gato's Warehouse", arm_escritorio = "Gato's Office", arm_escuro = "Gato's Warehouse",
+	arm_quarto = "Gato's Hideout", arm_vigias = "Gato's Warehouse", armazem_gato = "Gato's Warehouse", bar_shakky = "Shakky's Rip-off Café",
+	bol_abismo = "Bubble Sanctum", bol_arena = "Bubble Sanctum", bol_atrio = "Bubble Sanctum", bol_canal = "Bubble Sanctum",
+	bol_coracao = "Bubble Sanctum", bol_ouricos = "Bubble Sanctum", bol_vestibulo = "Bubble Sanctum", bosque_bruxas = "Witches' Forest",
+	cafe_sereia = "Mermaid Cafe", campo_treino = "Urahara's Training Ground", casa = "casa", casa_asano = "Karakura Town",
+	casa_kukaku = "Kukaku's House", casa_ondas_a = "Fisherman's House", casa_ondas_b = "Wave Village House", casa_tazuna = "Tazuna's House",
+	casa_zabuza = "Zabuza and Haku's House", castelo_infinito = "Infinity Castle", center_diablo = "Center", center_glicinias = "Center",
+	center_gyojin = "Center", center_hashira = "Center", center_hosu = "Center", center_jingle = "Center",
+	center_karakura = "Karakura Town", center_konoha = "Center", center_musu = "Center", center_ondas = "Center",
+	center_paozu = "Center", center_sabaody = "Center", center_torre = "Petal Tower", center_tsukimi = "Mountain Center",
+	center_westcity = "Center", cli_kurosaki = "Kurosaki Clinic", cli_kurosaki_2f = "Kurosaki Clinic", cor_minas = "Obstacle Race",
+	cor_queda = "Obstacle Race", cor_robos = "Obstacle Race", costa_ondas = "Wave Coast", dagoba = "Dagoba Beach",
+	dangai = "Dangai", db6_garganta = "Garganta", deserto_branco = "White Desert", dio_garganta = "Garganta",
+	dio_hall = "DIO's Mansion", dio_rua = "Cairo Street", dojo_coral = "Fish-Man Karate Dojo", dojo_gyojin = "Fish-Man Karate Dojo",
+	edi4_conves = "CP0 Iron Ship", edi4_lab = "CP0 Secret Lab", esc_biblioteca = "Forbidden Library", esc_cela41 = "Experiment Cells",
+	esc_celas = "Experiment Cells", esc_cupula = "Jirobo's Dome", esc_duto = "Serpent's Hideout", esc_escada = "Serpent's Hideout",
+	esc_lab_fim = "Winding Halls", esc_labirinto = "Winding Halls", esc_laboratorio = "Kabuto's Laboratory", esc_laminas = "Blade Corridor",
+	esc_ossos = "Garden of Bones", esc_ritual = "Ritual Chamber", esc_templo = "Flute Temple", esc_velas = "Serpent's Hideout",
+	escola_corredor = "Karakura High", escola_hall = "Karakura High", escola_sala = "Karakura High", esgoto_camara = "Sluice Chamber",
+	esgoto_seireitei = "Seireitei Sewers", estadio_arena = "U.A. Stadium", estadio_corrida = "Obstacle Race", estadio_fora = "U.A. Stadium",
+	estadio_vestiario = "U.A. Stadium", estrada_ondas = "Wave Road", gate_bosque_n = "Forest Gatehouse", gate_bosque_s = "Forest Gatehouse",
+	gb = "Ground Beta", ginasio_borboleta = "Butterfly Mansion Gym", glicinias = "Wisteria Village", gruta = "Cave of Marks",
+	gruta_1f = "Kota's Cave", gruta_b1f = "Kota's Cave B1F", gruta_topo = "Kota's Secret Base", gym_konoha = "Leaf Arena",
+	gyo_coral = "Coral Hill", gyo_dist_barraco = "Fish-Man District", gyo_dist_casa = "Fish-Man District", gyo_distrito = "Fish-Man District",
+	gyo_fabrica = "Candy Factory", gyo_int_amarela = "Shell House", gyo_int_azul = "Shell House", gyo_int_coral = "Shell House",
+	gyo_int_laranja = "Shell House", gyo_int_lilas = "Shell House", gyo_int_verde = "Shell House", gyo_mansao = "Water Coral Mansion",
+	gyo_mansao_2f = "Water Coral Mansion", gyo_mansao_b = "Water Coral Mansion", gyo_prisao_int = "Old Prison", gyojin = "Fish-Man Island",
+	hashira_campo = "Hashira Training Field", hashira_treino = "Hashira Training Grounds", hm_canion = "Wind Canyon", hm_chegada = "Hueco Mundo",
+	hm_dunas = "Dune Sea", hm_negal = "Ruins of Negal", hm_portao = "Gate of Las Noches", hm_quartzo = "Quartz Grove",
+	hmn_cabana = "Ashido's Hut", hosu = "Hosu", hosu_hospital = "Hosu General Hospital", hosu_idaten = "Team Idaten",
+	hosu_manual = "Manual Hero Agency", ht_casa_sanemi = "Sanemi's House", ht_casa_uzui = "Uzui's House", ht_dojo_obanai = "Obanai's Dojo",
+	ht_templo_gyomei = "Gyomei's Temple", hub_link = "The Lookout", itachi_garganta = "Garganta", jardim_4div = "Squad 4 Garden",
+	jd_enfermaria = "Squad 4 Infirmary", k_academia = "Ninja Academy", k_cartografo = "Cartographer's House", k_casa_haru = "Karakura Town",
+	k_casa_hiro = "Karakura Town", k_casa_kenta = "Karakura Town", k_casa_kunieda = "Karakura Town", k_casa_n = "Konoha House",
+	k_casa_ogawa = "Karakura Town", k_casa_ryohei = "Karakura Town", k_casa_tanaka = "Karakura Town", k_gabinete = "Hokage Office",
+	k_glic_casa = "Wisteria Village House", k_glicinia = "Wisteria Crest House", k_hashira = "Hashira Pavilion", k_ichiraku = "Ichiraku Ramen",
+	karakura = "Karakura Town", karakura_doca = "Karakura Docks", karakura_falsa = "Fake Karakura", karakura_noite = "Karakura Town (Night)",
+	kf_ceu = "Sky over Karakura", konoha = "Konoha", kota_cabana = "Kota's Hideout", kukaku_porao = "Cannon Cellar",
+	lab = "lab", ln_arena_cirucci = "Cirucci's Hall", ln_arena_dordoni = "Dordoni's Arena", ln_arena_gantenbainne = "Gantenbainne's Ring",
+	ln_ceu_falso = "Las Noches", ln_cupula = "Above the Dome", ln_deposito = "Storeroom", ln_escuro = "Dark Room",
+	ln_lab = "Szayel's Lab", ln_torre_1 = "Tower", ln_torre_2 = "Tower", ln_torre_3 = "Tower Cell",
+	ln_torre_vazia = "Empty Tower", ln_tres_cifras = "Tres Cifras", lua_garganta = "Garganta", mar_floresta = "Sea Forest",
+	mata_alojamento = "Wild Cats' Lodge", mata_lodge_in = "Wild Cats' Lodge", mata_mirante = "Beast Forest Lookout", mata_norte = "Beast Forest (North)",
+	mata_sul = "Beast Forest (South)", menos_1 = "Forest of Menos (1)", menos_2 = "Forest of Menos (2)", menos_fundo = "Forest Depths",
+	monumento = "Monument Terrace", musu_agencia = "Endeavor Agency", musu_casa = "House", musu_estacao = "Musutafu Station",
+	musu_fliperama = "Arcade", musu_flores = "Yamanaka Flowers", musu_kiyashi = "Kiyashi Mall", musu_lab = "Vegapunk Lab",
+	musu_link = "Link Center", musu_sobrado = "House", musu_sobrado_2f = "House 2F", musutafu = "Musutafu",
+	nas_casa_pescador = "Old Angler's Cabin", nas_entrada = "Sunken Springs - Entrance", nas_funda_a = "Sunken Springs", nas_funda_b = "Sunken Springs",
+	nas_funda_c = "Sunken Springs", nas_gruta_lore = "Sunken Springs - Mural Grotto", nas_poco = "Sunken Springs - Spring Well", nas_raizes_a = "Sunken Springs - Root Hall",
+	nas_raizes_b = "Sunken Springs - Root Basin", nas_secreta = "Sunken Springs - Secret Grotto", nas_terraco = "Sunken Springs", nas_vale = "Sunken Springs - Hidden Valley",
+	natagumo = "Mt. Natagumo", natagumo_caverna = "Fossil Cave", pk_escadaria = "Dragon's Peak", pk_topo = "Dragon's Peak",
+	polvo_1f = "Octopus Grotto", polvo_2f = "Sunken Temple", polvo_trono = "Throne of the Sea", ponte_ondas = "Great Bridge",
+	ponte_renji = "Repentance Bridge", pz_bosque = "Paozu Woods", pz_casa_cupula = "Goku's House", pz_casa_gohan = "Grandpa Gohan's House",
+	pz_casa_goku = "Goku's House", pz_clareira = "Paozu Clearing", pz_desfiladeiro = "Paozu Gorge", pz_trilha = "Paozu Trail",
+	pz_vale = "Paozu Valley", quarto = "quarto", r02_lago = "Sacred Lake", r02s_casa = "Route 02 House",
+	r07_hospedaria = "Wisteria Inn", r09_cabana = "Snowfield Cabin", r10_garganta = "Garganta", rk_casa_anciao = "Elder's House",
+	rk_casa_cha = "Tea House", rk_casa_familia = "Family House", rota1 = "rota1", route01 = "Route 01",
+	route02 = "Wisteria Forest", route02n = "Route 02 (North)", route02s = "Route 02 (South)", route03 = "Route 03",
+	route04 = "Route 04", route05 = "Route 05", route06 = "Route 06", route07 = "Route 07",
+	route08 = "Route 08", route09 = "Route 09", route10 = "Route 10", route11 = "Route 11",
+	rr_barraca_lab = "Field Lab", rr_barraca_m1 = "Army Tent", rr_barraca_m2 = "Army Tent", rr_canion = "Diablo Canyon",
+	rr_dunas = "Diablo Dunes", rr_gelo_1 = "Ice Cave", rr_gelo_2 = "Ice Cave", rr_jingle = "Jingle Village",
+	rr_jingle_casa_1 = "House", rr_jingle_casa_2 = "House", rr_jingle_casa_3 = "House", rr_jingle_casa_4 = "House",
+	rr_jingle_casa_5 = "House", rr_lab_1 = "Dr. Gero's Lab", rr_lab_2 = "Dr. Gero's Lab", rr_mar_areia = "Sea of Sand",
+	rr_neve_campo = "Snowfield", rr_neve_floresta = "Snowy Forest", rr_oasis = "Diablo Oasis", rr_pilaf_porao = "Pilaf's Castle",
+	rr_pilaf_portao = "Pilaf's Castle", rr_pilaf_salao = "Pilaf's Castle", rr_pilaf_torre = "Pilaf's Castle", rr_posto = "Red Ribbon Outpost",
+	rr_qg_fabrica = "Red Ribbon HQ", rr_qg_patio = "Red Ribbon HQ", rr_qg_red = "Red Ribbon HQ", rr_ruina_suna = "Suna Ruins",
+	rr_torre_1 = "Muscle Tower", rr_torre_2 = "Muscle Tower", rr_torre_3 = "Muscle Tower", rr_torre_4 = "Muscle Tower",
+	rr_torre_5 = "Muscle Tower", rr_torre_base = "Muscle Tower", rr_torre_porao = "Muscle Tower", rr_yamcha_toca = "Yamcha's Cave",
+	rukongai = "Rukongai", ryugu = "Ryugu Palace", ryugu_2f = "Ryugu Palace", ryugu_cofre = "Ryugu Palace",
+	ryugu_oeste = "Ryugu Palace", ryugu_trono = "Ryugu Palace", ryugu_tunel = "Servants' Passage", sab_estaleiro = "Sabaody Shipyards",
+	sab_int_branca = "Old Lady's House", sab_int_branca2 = "Informant's House", sab_int_creme = "Resin Collector's House", sab_int_lilas = "Clinic",
+	sab_int_oficina = "Shipwright's Workshop", sab_int_parque = "Souvenir Shop", sab_int_pedra = "Anchor Forge", sab_int_rosa = "Bubble House",
+	sab_int_verde = "Tourist Inn", sab_leilao = "Auction House", sab_mangue = "East Mangrove", sab_parque = "Sabaody Park",
+	sab_semlei = "Lawless Area", sabaody = "Sabaody Archipelago", sala_crafting = "Crafting Room", seireitei = "Seireitei",
+	shop_glicinias = "Shop", shop_gyojin = "Shop", shop_hosu = "Shop", shop_karakura = "Karakura Town",
+	shop_konoha = "Shop", shop_musu = "Shop", shop_ondas = "Shop", shop_sabaody = "Shop",
+	shop_westcity = "Shop", sokyoku = "Sokyoku Hill", sokyoku_subida = "Sokyoku Hill", ss_quartel1 = "Squad 11 Barracks",
+	ss_quartel2 = "Squad 4 Barracks", ss_quartel3 = "Squad 9 Barracks", tar_atrio = "Tartarus - Atrium", tar_controle = "Tartarus - Control Room",
+	tar_corredor_cameras = "Tartarus - Camera Hall", tar_lavanderia = "Tartarus - Laundry", tar_portaria = "Tartarus - Gatehouse", tar_provas = "Tartarus - Evidence Vault",
+	tar_refeitorio = "Tartarus - Mess Hall", tar_visitas = "Tartarus - Visiting Room", templo_salao = "Underwater Temple", torre_patio = "Tower Courtyard",
+	torre_sala1 = "Tower of Repentance", torre_sala2 = "Tower of Repentance", torre_sala3 = "Tower of Repentance", torre_sala4 = "Tower of Repentance",
+	torre_salao = "Tower of Repentance", tsukimi_1f = "Mt. Tsukimi 1F", tsukimi_b1f = "Mt. Tsukimi B1F", tsukimi_b2f = "Mt. Tsukimi B2F",
+	tsukimi_cratera = "Lunar Crater", tsukimi_sala = "Mt. Tsukimi 1F", ua = "U.A. High School", ua_1a = "Class 1-A",
+	ua_gama = "Gym Gamma", ua_hall = "U.A. Main Hall", ua_oficina = "Development Studio", ua_prof = "Teachers' Lounge",
+	undersea = "Undersea Route", urahara_loja = "Urahara Shop", usj_deslizamento = "Landslide Zone", usj_fora = "U.S.J.",
+	usj_incendio = "Fire Zone", usj_inundacao = "Flood Zone", usj_montanha = "Mountain Zone", usj_praca = "U.S.J. Central Plaza",
+	usj_ruinas = "Ruins Zone", usj_tempestade = "Storm Zone", vila = "vila", vila_ondas = "Wave Village",
+	vizinha = "vizinha", vz_dentro = "Vizard Hideout", vz_subsolo = "Vizard Training Ground", wc_capsule = "Capsule Corp.",
+	wc_casa_1 = "House", wc_casa_2 = "House", wc_gravidade_1 = "Gravity Room", wc_gravidade_2 = "Gravity Room",
+	wc_gravidade_3 = "Gravity Room", wc_loja_capsulas = "Capsule Shop", westcity = "West City",
+}
+-- TP DATA END
+
+local lastSpot -- where you stood before the last teleport of the hub
+
+local function mapTitle(map)
+	return TP_TITLE[map] or tostring(map)
+end
+
+local function tpTo(map, x, y, dir)
+	if inBattle() or raid.on then
+		notify("Teleport", "Finish the battle first")
+		return false
+	end
+	local loc = location()
+	if loc and loc.map and loc.x then
+		lastSpot = { loc.map, loc.x, loc.y, loc.dir }
+	end
+	local ok = warpTo(map, x, y, dir)
+	if not ok then
+		notify("Teleport", "Could not reach " .. mapTitle(map))
+	end
+	return ok
+end
+
+local function tpFind(category, label)
+	for _, e in ipairs(TP[category] or {}) do
+		if e[1] == label then
+			return e
+		end
+	end
+end
+
+local function nearestCenter()
+	local loc = location()
+	local want = loc and TP_NEAR[loc.map]
+	local first
+	for _, e in ipairs(TP.Centers or {}) do
+		if e[1] == want then
+			return e
+		end
+		first = first or e
+	end
+	return first
+end
+
+-- live spots: the game keeps them in workspace attributes
+local function riftNow()
+	local map = workspace:GetAttribute("AA_DB6Fenda")
+	local spot = type(map) == "string" and TP_FENDAS[map] or nil
+	local left
+	local fim = tonumber(workspace:GetAttribute("AA_DB6FendaFim"))
+	if fim then
+		for _, now in ipairs({ workspace:GetServerTimeNow(), os.time() }) do
+			local r = fim - now
+			if r > 0 and r <= 7200 then
+				left = r
+				break
+			end
+		end
+	end
+	return map, spot, left
+end
+
+local function garouNow(kind)
+	local map = workspace:GetAttribute(kind == "grass" and "AA_GarouCaca" or "AA_GarouVisto")
+	local list = kind == "grass" and TP_GAROU_GRASS or TP_GAROU_NPC
+	return map, type(map) == "string" and list[map] or nil
+end
+
+local Agenda
+local function swarmNow()
+	local t = os.date("!*t")
+	local active = false
+	for _, h in ipairs(TP_SWARM_HOURS) do
+		if t.hour == h then
+			active = true
+		end
+	end
+	local map
+	pcall(function()
+		if Agenda == nil then
+			Agenda = safeRequire(GameFolder:FindFirstChild("AlphaEnxameAgenda", true)) or false
+		end
+		if Agenda and type(Agenda.atual) == "function" then
+			local r = Agenda.atual()
+			if type(r) == "table" then
+				r = r.mapa or r.map or r[1]
+			end
+			if type(r) == "string" then
+				map = r
+			end
+		end
+	end)
+	return active, map
+end
+
+local function untilHour(hours)
+	local t = os.date("!*t")
+	local nowS = t.hour * 3600 + t.min * 60 + t.sec
+	local best = math.huge
+	for _, h in ipairs(hours) do
+		local d = h * 3600 - nowS
+		if d <= 0 then
+			d = d + 86400
+		end
+		best = math.min(best, d)
+	end
+	return best
+end
+
+-- heal at the nearest Center: warp in front of the counter, talk, skip the lines, say yes
+local healing = false
+local function healNow(goBack)
+	if healing then
+		return
+	end
+	healing = true
+	task.spawn(function()
+		local loc = location()
+		local from = loc and loc.x and { loc.map, loc.x, loc.y, loc.dir }
+		local c = nearestCenter()
+		if not c or not tpTo(c[2], c[3], c[4], c[5]) then
+			healing = false
+			return
+		end
+		task.wait(0.8)
+		tapKey(Enum.KeyCode.W, 0.06) -- face the counter
+		task.wait(0.4)
+		local talk = talkButton()
+		if not talk then
+			notify("Heal", "The talk button did not show up")
+			healing = false
+			return
+		end
+		realClick(talk)
+		local t0, quiet = os.clock(), os.clock()
+		while alive and os.clock() - t0 < 15 do
+			if panel("Escolha") then
+				click(buttons(panel("Escolha"), "Botao")[1])
+				quiet = os.clock()
+				task.wait(0.8)
+			elseif panel("Dialogo") then
+				tapScreen(0.5, 0.25)
+				quiet = os.clock()
+				task.wait(0.25)
+			elseif os.clock() - quiet > 2 then
+				break
+			else
+				task.wait(0.2)
+			end
+		end
+		notify("Heal", "Healed at " .. c[1])
+		if goBack and from then
+			tpTo(from[1], from[2], from[3], from[4])
+		end
+		healing = false
+	end)
+end
+
+local function serverHop()
+	local ok, body = pcall(function()
+		return game:HttpGet(("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Desc&limit=100"):format(game.PlaceId))
+	end)
+	local list = {}
+	if ok then
+		pcall(function()
+			for _, srv in ipairs(HttpService:JSONDecode(body).data or {}) do
+				if srv.id ~= game.JobId and (tonumber(srv.playing) or 0) < (tonumber(srv.maxPlayers) or 0) then
+					list[#list + 1] = srv.id
+				end
+			end
+		end)
+	end
+	if #list > 0 then
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, list[math.random(1, #list)], LocalPlayer)
+	else
+		TeleportService:Teleport(game.PlaceId, LocalPlayer)
+	end
+end
 
 ---------------------------------------------------------------- auto reconnect
 local reconnecting = false
@@ -1549,6 +2273,12 @@ end
 if not Fluent then
 	warn("[SlowHub] could not load the UI library")
 	return
+end
+
+notify = function(title, text)
+	pcall(function()
+		Fluent:Notify({ Title = title, Content = text, Duration = 4 })
+	end)
 end
 
 local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
@@ -1787,6 +2517,228 @@ liveParagraph(gySection:AddParagraph({ Title = "Gyomei", Content = "-" }), funct
 	return ("%s\nTrials: %d • Merit: +%d%s"):format(gy.status, gy.runs, gy.merit, gy.bp and (" • BP: " .. fmt(gy.bp)) or "")
 end, 1)
 
+-- Teleport ----------------------------------------------------------------------------
+local tpTab = Window:AddTab({ Title = "Teleport", Icon = "map-pin" })
+local tpSection = tpTab:AddSection("Places")
+local tpCat, tpFilter, tpPick = TP_ORDER[1], "", nil
+local tpPlace
+local function tpLabels()
+	local out, f = {}, string.lower(tpFilter or "")
+	for _, e in ipairs(TP[tpCat] or {}) do
+		if f == "" or string.find(string.lower(e[1]), f, 1, true) then
+			out[#out + 1] = e[1]
+		end
+	end
+	return out
+end
+local function tpRefresh()
+	if not tpPlace then
+		return
+	end
+	local values = tpLabels()
+	pcall(function()
+		tpPlace:SetValues(values)
+		tpPlace:SetValue(values[1])
+	end)
+	tpPick = values[1]
+end
+tpSection:AddDropdown("TpCategory", {
+	Title = "Category",
+	Values = TP_ORDER,
+	Default = TP_ORDER[1],
+}):OnChanged(function(value)
+	tpCat = value
+	tpRefresh()
+end)
+tpSection:AddInput("TpSearch", {
+	Title = "Search",
+	Description = "Filters the list below (e.g. kakashi, raid, route 10)",
+	Default = "",
+	Placeholder = "type a name...",
+	Finished = false,
+}):OnChanged(function(value)
+	tpFilter = value or ""
+	tpRefresh()
+end)
+tpPlace = tpSection:AddDropdown("TpPlace", {
+	Title = "Place",
+	Values = tpLabels(),
+	Default = tpLabels()[1],
+})
+tpPlace:OnChanged(function(value)
+	tpPick = value
+end)
+tpSection:AddButton({
+	Title = "Teleport",
+	Description = "Goes to the place picked above",
+	Callback = function()
+		local e = tpPick and tpFind(tpCat, tpPick)
+		if e then
+			task.spawn(tpTo, e[2], e[3], e[4], e[5])
+		else
+			notify("Teleport", "Pick a place first")
+		end
+	end,
+})
+tpSection:AddButton({
+	Title = "Back to where I was",
+	Description = "Returns to the spot you were before the last teleport",
+	Callback = function()
+		if lastSpot then
+			local s = lastSpot
+			task.spawn(tpTo, s[1], s[2], s[3], s[4])
+		else
+			notify("Teleport", "No teleport yet")
+		end
+	end,
+})
+local healSection = tpTab:AddSection("Center")
+healSection:AddButton({
+	Title = "Nearest Center",
+	Callback = function()
+		local c = nearestCenter()
+		if c then
+			task.spawn(tpTo, c[2], c[3], c[4], c[5])
+		end
+	end,
+})
+healSection:AddToggle("HealBack", { Title = "Come back after healing", Default = Saved.HealBack })
+	:OnChanged(function(value)
+		Config.HealBack = value
+		saveConfig()
+	end)
+healSection:AddButton({
+	Title = "Heal now",
+	Description = "Nearest Center: talks to the counter, skips the lines and answers yes",
+	Callback = function()
+		healNow(Config.HealBack)
+	end,
+})
+local liveSection = tpTab:AddSection("Live (the game changes these)")
+local liveInfo = liveSection:AddParagraph({ Title = "Now", Content = "-" })
+liveParagraph(liveInfo, function()
+	local lines = {}
+	local rmap, _, left = riftNow()
+	if type(rmap) == "string" and rmap ~= "" then
+		lines[#lines + 1] = ("Broly red rift: %s%s"):format(mapTitle(rmap), left and (" • closes in " .. duration(left)) or "")
+	else
+		lines[#lines + 1] = "Broly red rift: none open (a new one opens every hour)"
+	end
+	local g1 = garouNow("grass")
+	local g2 = garouNow("npc")
+	lines[#lines + 1] = "Garou hunting in: " .. (type(g1) == "string" and mapTitle(g1) or "-")
+		.. " • Garou NPC at: " .. (type(g2) == "string" and mapTitle(g2) or "-")
+	local on, smap = swarmNow()
+	if on then
+		lines[#lines + 1] = "Alpha Swarm: LIVE" .. (smap and (" in " .. mapTitle(smap)) or "")
+	else
+		lines[#lines + 1] = "Alpha Swarm: next in " .. duration(untilHour(TP_SWARM_HOURS))
+	end
+	return table.concat(lines, "\n")
+end, 5)
+liveSection:AddButton({
+	Title = "Broly red rift",
+	Callback = function()
+		local map, spot = riftNow()
+		if spot then
+			task.spawn(tpTo, map, spot[1], spot[2], spot[3])
+		else
+			notify("Broly rift", "No rift open right now")
+		end
+	end,
+})
+liveSection:AddButton({
+	Title = "Garou hunting grass",
+	Description = "Turn on Auto Battle with 'garou' in Catch when to catch him",
+	Callback = function()
+		local map, spot = garouNow("grass")
+		if spot then
+			task.spawn(tpTo, map, spot[1], spot[2], spot[3])
+		else
+			notify("Garou", "He is not hunting right now (or the map is unknown)")
+		end
+	end,
+})
+liveSection:AddButton({
+	Title = "Garou NPC",
+	Callback = function()
+		local map, spot = garouNow("npc")
+		if spot then
+			task.spawn(tpTo, map, spot[1], spot[2], spot[3])
+		else
+			notify("Garou", "The Garou NPC is not out right now (or the map is unknown)")
+		end
+	end,
+})
+liveSection:AddButton({
+	Title = "Alpha Swarm map",
+	Callback = function()
+		local on, map = swarmNow()
+		local spot = map and TP_SWARM[map]
+		if on and spot then
+			task.spawn(tpTo, map, spot[1], spot[2], spot[3])
+		elseif on then
+			notify("Alpha Swarm", "Live now, but the map could not be read")
+		else
+			notify("Alpha Swarm", "Next one in " .. duration(untilHour(TP_SWARM_HOURS)))
+		end
+	end,
+})
+
+-- Misc --------------------------------------------------------------------------------
+local miscTab = Window:AddTab({ Title = "Misc", Icon = "settings" })
+local posSection = miscTab:AddSection("Position")
+local posInfo = posSection:AddParagraph({ Title = "You are at", Content = "-" })
+liveParagraph(posInfo, function()
+	local loc = location()
+	if not loc or not loc.map then
+		return "-"
+	end
+	return ("%s (%s) • %s,%s • facing %s"):format(mapTitle(loc.map), tostring(loc.map), tostring(loc.x), tostring(loc.y), tostring(loc.dir))
+end, 1)
+posSection:AddButton({
+	Title = "Copy my position",
+	Description = "Copies map, x, y and facing (send it to me to add a place)",
+	Callback = function()
+		local loc = location()
+		if loc and loc.map then
+			local text = ("%s %s,%s %s"):format(tostring(loc.map), tostring(loc.x), tostring(loc.y), tostring(loc.dir))
+			if setclipboard then
+				pcall(setclipboard, text)
+				notify("Position", "Copied: " .. text)
+			else
+				notify("Position", text)
+			end
+		end
+	end,
+})
+local serverSection = miscTab:AddSection("Server")
+serverSection:AddButton({
+	Title = "Rejoin",
+	Description = "Same server, the hub loads again",
+	Callback = function()
+		queueSelf()
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+	end,
+})
+serverSection:AddButton({
+	Title = "Server hop",
+	Description = "Another server with free slots, the hub loads again",
+	Callback = function()
+		queueSelf()
+		task.spawn(serverHop)
+	end,
+})
+serverSection:AddToggle("ShinyAlert", {
+	Title = "Shiny alert",
+	Description = "Warns on screen and on Discord when a shiny wild Animon shows up",
+	Default = Saved.ShinyAlert,
+}):OnChanged(function(value)
+	Config.ShinyAlert = value
+	saveConfig()
+end)
+miscTab:AddSection("About"):AddParagraph({ Title = "Slow Hub " .. VERSION, Content = CHANGES })
+
 -- Performance -------------------------------------------------------------------------
 local perfTab = Window:AddTab({ Title = "Performance", Icon = "gauge" })
 local perfSection = perfTab:AddSection("Graphics")
@@ -1861,7 +2813,6 @@ hookSection:AddButton({
 		task.spawn(sendWebhook, "📋 Manual report", 9206006)
 	end,
 })
-hookTab:AddSection("About"):AddParagraph({ Title = "Slow Hub " .. VERSION, Content = CHANGES })
 
 Window:SelectTab(1)
 
