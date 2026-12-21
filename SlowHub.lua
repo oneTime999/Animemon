@@ -2,8 +2,11 @@
 -- Auto Walk (daycare steps), Auto Battle (EV farm), Auto Alpha, Auto Gyomei (Hashira trial),
 -- anti-AFK, auto reconnect, Discord reports and low graphics.
 
-local VERSION = "v3.1"
+local VERSION = "v3.2"
 local CHANGES = table.concat({
+	"v3.2",
+	"• Auto Alpha waits the real respawn before going back to an Alpha it beat (30 min, 2 h if caught;",
+	"  3 min / 8 min during the Alpha Swarm hours) and hunts the other picked Alphas meanwhile.",
 	"v3.1",
 	"• Auto Alpha walks only on the encounter tiles of each grass (no more pushing into walls or NPCs).",
 	"• Bakugo's spot no longer lands on an NPC; bigger grass patches for Kiba, Greed and Kanao.",
@@ -944,8 +947,17 @@ task.spawn(function()
 					end
 				end
 				if alphaDone then
-					-- game respawn: 3 min after a win/run, 8 min after a catch
-					cooldown[spot.id] = os.time() + (alphaDone == "caught" and 480 or 180)
+					-- respawn per account: 30 min after a win/run, 2 h after a catch.
+					-- During the Alpha Swarm hours (15:00 and 23:00 UTC, 1 hour) it is 3 min / 8 min.
+					local hour = os.date("!*t").hour
+					local swarm = hour == 15 or hour == 23
+					local wait
+					if alphaDone == "caught" then
+						wait = swarm and 480 or 7200
+					else
+						wait = swarm and 180 or 1800
+					end
+					cooldown[spot.id] = os.time() + wait
 					alphaDone = nil
 				end
 				releaseAll()

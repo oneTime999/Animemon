@@ -1,6 +1,6 @@
 # Slow Hub - Animemon
 
-by onetime.999 · v3.1
+by onetime.999 · v3.2
 
 ```lua
 getgenv().AnimemonWebhook = "YOUR_WEBHOOK_URL" -- optional
