@@ -2,8 +2,12 @@
 -- Auto Walk (daycare steps), Auto Battle (EV farm), Auto Alpha, Auto Gyomei (Hashira trial),
 -- anti-AFK, auto reconnect, Discord reports and low graphics.
 
-local VERSION = "v3.6"
+local VERSION = "v3.7"
 local CHANGES = table.concat({
+	"v3.7",
+	"• Webhook: new toggle Gyomei progress. Every report shows your Hashira rank, your merit,",
+	"  how much is left for the next rank and about how many trials and how long that takes.",
+	"  It also warns on Discord when you reach a new rank. Auto Gyomei itself did not change.",
 	"v3.6",
 	"• Teleport: new Side Quests (48 places, in front of whoever gives each quest) and Dragon Balls",
 	"  (where each ball waits on the first hunt). From your modules dump (21/12).",
@@ -90,6 +94,7 @@ local Config = {
 	WebhookEnabled = true,
 	WebhookInterval = 30,
 	WebhookAlerts = true,
+	WebhookGyomei = true,
 	NoTextures = false,
 	LowGraphics = false,
 	No3D = false,
@@ -429,6 +434,101 @@ end)
 local battleStats = { won = 0, caught = 0, fled = 0, threw = false, lastFoe = "", alphaWon = 0, alphaCaught = 0 }
 local gy = { status = "Off", runs = 0, bp = nil, merit = 0, startAt = -1e9, fails = 0, menus = false, pending = false, reason = "" }
 
+---------------------------------------------------------------- Gyomei progress (for the webhook)
+-- Read only. The same question the game's training screens ask the server (Arco53 _info):
+-- AventuraAnimeStore.Call:InvokeServer("treinoInfo") -> { ok = true, htp = { m = merit, r = rank, p = BP, ... } }
+-- Ranks and the merit each one needs come from the game's own TreinoHashiraData.
+local HTData
+local gyTrack = { meritStart = nil, runsStart = nil, times = {}, lastRuns = 0, rank = nil }
+local function trainingInfo()
+	local store = ReplicatedStorage:FindFirstChild("AventuraAnimeStore")
+	local call = store and store:FindFirstChild("Call")
+	if not call then
+		return nil
+	end
+	local ok, r = pcall(function()
+		return call:InvokeServer("treinoInfo")
+	end)
+	if ok and type(r) == "table" and r.ok and type(r.htp) == "table" then
+		return r.htp
+	end
+end
+local function trainingRanks()
+	if HTData == nil then
+		HTData = safeRequire(GameFolder:FindFirstChild("TreinoHashiraData")) or false
+	end
+	return HTData and type(HTData.RANKS) == "table" and HTData.RANKS or nil
+end
+local function gyomeiProgress()
+	local info = trainingInfo()
+	if not info then
+		return nil
+	end
+	local merit = math.floor(tonumber(info.m) or 0)
+	local p = { merit = merit }
+	local ranks = trainingRanks()
+	if ranks then
+		local idx = tonumber(info.r)
+		if not (idx and ranks[idx]) then
+			idx = 1
+			for i, r in ipairs(ranks) do
+				if merit >= (tonumber(r.merito) or 0) then
+					idx = i
+				end
+			end
+		end
+		p.rankIndex, p.rank = idx, ranks[idx] and ranks[idx].nome
+		local nextRank = ranks[idx + 1]
+		if nextRank then
+			p.nextName, p.nextMerit = nextRank.nome, tonumber(nextRank.merito)
+			p.missing = p.nextMerit and math.max(0, p.nextMerit - merit)
+		end
+	end
+	if gyTrack.meritStart == nil then
+		gyTrack.meritStart, gyTrack.runsStart = merit, gy.runs
+	end
+	p.gained = merit - gyTrack.meritStart
+	p.runs = gy.runs - gyTrack.runsStart
+	local times = gyTrack.times
+	if #times >= 2 then
+		p.perRun = (times[#times] - times[1]) / (#times - 1)
+	end
+	if p.runs > 0 and p.gained > 0 then
+		p.meritPerRun = p.gained / p.runs
+	else
+		-- nothing measured yet: what the game's own table gives for clearing the Stone Pillar
+		local prize = HTData and type(HTData.PREMIO_PROVA) == "table" and HTData.PREMIO_PROVA.gyomei
+		p.tableMerit = type(prize) == "table" and tonumber(prize.meritoFim) or nil
+	end
+	return p
+end
+local function gyomeiField()
+	local p = gyomeiProgress()
+	if not p then
+		return { name = "🪨 Gyomei", value = "No training data (the server did not answer).", inline = false }
+	end
+	local lines = {
+		("Rank: **%s** • Merit **%s**%s"):format(p.rank or "?", fmt(p.merit), p.nextMerit and (" / " .. fmt(p.nextMerit)) or ""),
+	}
+	if p.missing then
+		local each = p.meritPerRun or p.tableMerit
+		local trials = (each and each > 0) and math.ceil(p.missing / each) or nil
+		local eta = (trials and p.perRun) and duration(trials * p.perRun) or nil
+		lines[#lines + 1] = ("**%s** merit to %s%s%s"):format(fmt(p.missing), p.nextName or "?",
+			trials and (" • ~" .. fmt(trials) .. " trials") or "", eta and (" • ~" .. eta) or (trials and " • time shows after 2 trials" or ""))
+	else
+		lines[#lines + 1] = "Highest rank!"
+	end
+	if p.runs > 0 then
+		lines[#lines + 1] = ("This session: %d trials • %s%s merit%s"):format(p.runs, p.gained > 0 and "+" or "", fmt(p.gained),
+			p.perRun and (" • " .. duration(p.perRun) .. " per trial") or "")
+		if p.gained <= 0 and p.runs >= 2 then
+			lines[#lines + 1] = "⚠ No merit from these trials: the game only gives merit when you fight at your own rank."
+		end
+	end
+	return { name = "🪨 Gyomei", value = table.concat(lines, "\n"), inline = false }
+end
+
 ---------------------------------------------------------------- webhook
 local httpRequest = (syn and syn.request) or (http and http.request) or http_request or request
 local lastWebhook = "Waiting"
@@ -475,6 +575,12 @@ local function sendWebhook(title, color, warning)
 			Config.AutoWalk and "🟢 walking" or "🔴 stopped", antiAfkCount,
 			#extra > 0 and ("\n" .. table.concat(extra, "\n")) or ""),
 	}
+	if Config.WebhookGyomei then
+		local ok, field = pcall(gyomeiField)
+		if ok and field then
+			fields[#fields + 1] = field
+		end
+	end
 	if warning then
 		table.insert(fields, 1, { name = "⚠ Alert", value = warning })
 	end
@@ -500,6 +606,31 @@ local function sendWebhook(title, color, warning)
 		lastWebhook = "Failed at " .. os.date("%H:%M") .. (code and (" (" .. code .. ")") or "")
 	end
 end
+
+-- Gyomei: time of each finished trial (for the estimate) and a Discord message on a new rank
+task.spawn(function()
+	while alive do
+		task.wait(2)
+		if gy.runs ~= gyTrack.lastRuns then
+			gyTrack.lastRuns = gy.runs
+			local times = gyTrack.times
+			times[#times + 1] = os.clock()
+			if #times > 11 then
+				table.remove(times, 1)
+			end
+			if Config.WebhookGyomei and Config.WebhookEnabled then
+				task.wait(3) -- let the server count the prize first
+				local ok, p = pcall(gyomeiProgress)
+				if ok and p and p.rankIndex then
+					if gyTrack.rank and p.rankIndex > gyTrack.rank then
+						sendWebhook("🎖 New Hashira rank: " .. tostring(p.rank), 15844367)
+					end
+					gyTrack.rank = p.rankIndex
+				end
+			end
+		end
+	end
+end)
 
 task.spawn(function()
 	task.wait(3)
@@ -3266,6 +3397,14 @@ hookSection:AddToggle("WebhookAlerts", {
 	Default = Config.WebhookAlerts,
 }):OnChanged(function(value)
 	Config.WebhookAlerts = value
+	saveConfig()
+end)
+hookSection:AddToggle("WebhookGyomei", {
+	Title = "Gyomei progress",
+	Description = "Rank, merit, what is left for the next rank and how long it takes; warns on a new rank",
+	Default = Config.WebhookGyomei,
+}):OnChanged(function(value)
+	Config.WebhookGyomei = value
 	saveConfig()
 end)
 local hookStatus = hookSection:AddParagraph({ Title = "Webhook", Content = lastWebhook })
