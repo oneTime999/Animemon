@@ -1,9 +1,13 @@
 -- Slow Hub | Animemon  -  by onetime.999
--- Auto Walk (daycare steps), Auto Battle (EV farm), Auto Alpha, Auto Gyomei (Hashira trial),
--- anti-AFK, auto reconnect, Discord reports and low graphics.
+-- Chest Farm (loot every chest and item), Auto Walk (daycare steps), Auto Battle (EV farm),
+-- Auto Alpha, Auto Gyomei (Hashira trial), anti-AFK, auto reconnect, Discord reports and low graphics.
 
-local VERSION = "v3.7"
+local VERSION = "v3.8"
 local CHANGES = table.concat({
+	"v3.8",
+	"• Chest Farm (Teleport tab): one toggle loots everything in Items & Chests — teleports to each",
+	"  chest and item, steps onto it, fires any prompt nearby, waits out battles and comes back at the end.",
+	"• Auto Walk pauses while the Chest Farm runs. README updated to v3.8.",
 	"v3.7",
 	"• Webhook: new toggle Gyomei progress. Every report shows your Hashira rank, your merit,",
 	"  how much is left for the next rank and about how many trials and how long that takes.",
@@ -114,6 +118,7 @@ local Config = {
 	GyomeiMove = 2,
 	GyomeiMenus = false,
 	HealBack = true,
+	AutoChests = false,
 	ShinyAlert = true,
 	StormAlert = false,
 }
@@ -375,9 +380,10 @@ end
 
 -- Auto Walk only runs when nothing else is driving the character
 local alphaWaiting = false -- Auto Alpha is only waiting for respawns: walking is free again
+local farm = { running = false } -- Chest Farm state; running keeps Auto Walk off while it loots
 local function walkAllowed()
 	return Config.AutoWalk and (not Config.AutoAlpha or alphaWaiting) and not Config.AutoGyomei and not raid.on
-		and os.clock() >= pauseUntil and not inBattle()
+		and not farm.running and os.clock() >= pauseUntil and not inBattle()
 end
 
 task.spawn(function()
@@ -3141,6 +3147,126 @@ tpSection:AddButton({
 		end
 	end,
 })
+-- Chest Farm ---------------------------------------------------------------------------
+farm.section = tpTab:AddSection("Chest Farm")
+farm.total = #(TP["Items & Chests"] or {})
+farm.note = "off — toggle to loot every chest and item on the maps"
+
+-- one pass over Items & Chests: warp to the tile the list gives (in front of the chest, facing it),
+-- then step onto the chest itself so walk-over pickups fire, then try any prompt nearby
+function farm.pass()
+	if farm.run then
+		return
+	end
+	farm.run = true
+	farm.running = true
+	farm.done = 0
+	local list = TP["Items & Chests"] or {}
+	farm.total = #list
+	local loc = location()
+	local home = loc and loc.x and { loc.map, loc.x, loc.y, loc.dir }
+	local spotBefore = lastSpot
+	local offs = { up = { 0, -1 }, down = { 0, 1 }, left = { -1, 0 }, right = { 1, 0 } }
+	-- fires any ProximityPrompt within 9 studs (chests that need the interact key)
+	local function fireNearbyPrompts()
+		local char = LocalPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp then
+			return
+		end
+		local op = OverlapParams.new()
+		op.MaxParts = 50
+		local parts = workspace:GetPartBoundsInRadius(hrp.Position, 9, op)
+		for _, part in ipairs(parts) do
+			local pr = part:FindFirstChildWhichIsA("ProximityPrompt", true)
+			if not pr and part.Parent and part.Parent ~= workspace then
+				pr = part.Parent:FindFirstChildWhichIsA("ProximityPrompt", false)
+			end
+			if pr then
+				pcall(function()
+					pr:InputHoldBegin()
+					task.wait(0.2 + (pr.HoldDuration or 0))
+					pr:InputHoldEnd()
+				end)
+			end
+		end
+	end
+	notify("Chest Farm", "Looting " .. farm.total .. " chests and items")
+	for i, e in ipairs(list) do
+		if not (alive and Config.AutoChests) then
+			break
+		end
+		farm.idx = i
+		farm.label = e[1]
+		while alive and Config.AutoChests and (inBattle() or raid.on) do
+			farm.note = "waiting out a battle..."
+			task.wait(1)
+		end
+		if not (alive and Config.AutoChests) then
+			break
+		end
+		farm.note = ""
+		local map, x, y, dir = e[2], e[3], e[4], e[5] or "up"
+		if warpTo(map, x, y, dir) then
+			task.wait(0.35)
+			fireNearbyPrompts()
+			local o = offs[dir] or offs.up
+			warpTo(map, x + o[1], y + o[2], dir)
+			task.wait(0.35)
+			fireNearbyPrompts()
+			task.wait(0.3)
+			farm.done = farm.done + 1
+		else
+			farm.note = " — could not reach, skipped"
+		end
+	end
+	if alive and home and not inBattle() then
+		warpTo(home[1], home[2], home[3], home[4])
+		lastSpot = spotBefore
+	end
+	farm.run = false
+	farm.running = false
+	if Config.AutoChests then
+		Config.AutoChests = false
+		saveConfig()
+		pcall(function()
+			if farm.toggle then
+				farm.toggle:SetValue(false)
+			end
+		end)
+	end
+	farm.note = ("done: %d/%d looted"):format(farm.done, farm.total)
+	notify("Chest Farm", farm.note)
+end
+
+farm.toggle = farm.section:AddToggle("AutoChests", {
+	Title = "Loot all chests",
+	Description = "Teleports to every chest and item in Items & Chests, takes what is there and comes back. Best with Auto Battle on.",
+	Default = Saved.AutoChests,
+})
+farm.toggle:OnChanged(function(value)
+	Config.AutoChests = value
+	saveConfig()
+	if value then
+		if Config.AutoAlpha or Config.AutoGyomei then
+			Config.AutoChests = false
+			saveConfig()
+			pcall(function()
+				farm.toggle:SetValue(false)
+			end)
+			notify("Chest Farm", "Turn off Auto Alpha and Auto Gyomei first")
+			return
+		end
+		task.spawn(farm.pass)
+	end
+end)
+farm.info = farm.section:AddParagraph({ Title = "Chest Farm", Content = "-" })
+liveParagraph(farm.info, function()
+	if farm.run then
+		return ("looting %d/%d • %s%s"):format(farm.idx, farm.total, farm.label or "", farm.note or "")
+	end
+	return farm.note or "off"
+end, 1)
 local healSection = tpTab:AddSection("Center")
 healSection:AddButton({
 	Title = "Nearest Center",
