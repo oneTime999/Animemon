@@ -98,4 +98,34 @@ assert(view(new()).button==m4)
 panels.Golpes=nil; panels.RaidPrazo=nil
 panels.Dialogo={FindFirstChild=function() return nil end}
 assert(view(new()).mode=="none","an empty dialog container must not cause a click")
+local function parent(key,child)
+	return {FindFirstChild=function(_,name) if name==key then return child end end}
+end
+local talk=fakeButton("button",0,0,40,40)
+mock.canvas=function() return parent("Touch",parent("Toque",parent("Acao",parent("Corpo",parent("button",talk))))) end
+assert(view(new()).button==talk and view(new()).mode=="talk")
+panels.Golpes={buttons={m1,m2,back}}
+assert(not view(new()).ready)
+mock.Config.GyomeiMove=2
+assert(view(new()).button==m2)
+panels.Golpes.buttons={m1,m3,back}
+assert(not view(new()).ready)
+panels.Golpes.buttons={m1,m2,back,m4}
+mock.Config.GyomeiMove=3
+assert(not view(new()).ready)
+mock.Config.GyomeiMove=4
+assert(view(new()).button==m4)
+f=new()
+step(7.957,"dialogue","gyomei","dialogue")
+step(13.785,"choice","gyomei","choice")
+step(14.439,"team","gyomei","team")
+for _,r in ipairs({{34.836,35.167,52.137,52.506,60.238,63.937},{84.134,85.006,104.052,104.851,112.405,118.404}}) do
+	for i=1,3,2 do
+		step(r[i],"actions","gyomei","actions",{timer=true})
+		step(r[i+1],"moves","gyomei","moves",{timer=true})
+	end
+	step(r[5],"reward","gyomei",nil,{ready=false})
+	step(r[5]+0.3,"reward","gyomei","reward")
+	step(r[6],"training","gyomei","repeat",{count=2})
+end
 print("Gyomei flow and UI adapter: all regression tests passed")

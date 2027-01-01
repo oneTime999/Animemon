@@ -2,8 +2,10 @@
 -- Chest Farm (loot every chest and item), Auto Walk (daycare steps), Auto Battle (EV farm),
 -- Auto Alpha, Auto Gyomei (Hashira trial), anti-AFK, auto reconnect, Discord reports and low graphics.
 
-local VERSION = "v3.9"
+local VERSION = "v3.10"
 local CHANGES = table.concat({
+	"v3.10",
+	"• Auto Gyomei recognizes nested Talk controls and stable move rows. Waits for the reward button.",
 	"v3.9",
 	"• Auto Gyomei follows the recorded game menus, waits up to 45 seconds for the trial, and repeats from Gyomei.",
 	"• One input loop, visible dialogue buttons and the complete move grid; no direct trial call or move rewrite.",
@@ -1337,6 +1339,7 @@ local function gyDecision(f, s, now)
 	-- Only the actual visible buttons are actionable.
 	if mode == "reward" then
 		if f.phase == "after_reward" then return nil, "Waiting for reward screen to close" end
+		if not s.ready then return nil, "Waiting for the reward button" end
 		if battle or f.phase == "loading" then
 			return "reward", "Closing the reward screen"
 		end
@@ -1344,7 +1347,7 @@ local function gyDecision(f, s, now)
 	elseif mode == "moves" or mode == "actions" then
 		if not battle then return nil, "Waiting for the Gyomei trial" end
 		if f.clickedAt and now - f.clickedAt < 4 then return nil, "Waiting for battle response" end
-		if not s.ready then return nil, mode == "moves" and "Waiting for the complete move layout" or "Waiting for battle actions" end
+		if not s.ready then return nil, mode == "moves" and "Waiting for the selected move" or "Waiting for battle actions" end
 		return mode, mode == "moves" and "Choosing configured move" or "Choosing LUTAR"
 	elseif mode == "team" then
 		if f.phase == "loading" or f.phase == "fighting" then return nil, "Waiting for the trial to open" end
@@ -1448,7 +1451,7 @@ do
 		return default
 	end
 
-	-- All four actual move cards must be present and stable. The narrow fifth
+	-- Match move cards by row and exclude the narrow Back control. The narrow fifth
 	-- button is Back. Never fall back to another move if the chosen card is absent.
 	local function moveButtons(p)
 		local all = buttons(p, "Botao")
@@ -1460,6 +1463,21 @@ do
 			if selectable(b) and b.AbsoluteSize.X >= widest * 0.65 then wide[#wide+1] = b end
 		end
 		return wide
+	end
+
+	local function chosenMove(list, slot)
+		if #list < 2 or #list > 4 then return end
+		local left, right = list[1], list[2]
+		local a, b = left.AbsolutePosition, right.AbsolutePosition
+		if math.abs(a.Y-b.Y)>8 or b.X-a.X < left.AbsoluteSize.X*0.8 then return end
+		if slot <= 2 then return list[slot] end
+		local col = slot==3 and a.X or b.X
+		for i=3,#list do
+			local pos = list[i].AbsolutePosition
+			if pos.Y-a.Y >= left.AbsoluteSize.Y*0.8 and math.abs(pos.X-col)<=8 then
+				return list[i]
+			end
+		end
 	end
 
 	local function dialogButton(p)
@@ -1483,7 +1501,7 @@ do
 			p = panel("Golpes")
 			if p then
 				s.mode, list = "moves", moveButtons(p)
-				if #list == 4 then b = list[configuredSlot(Config.GyomeiMove,1,4,2)] end
+				b = chosenMove(list,configuredSlot(Config.GyomeiMove,1,4,2))
 			else
 				p = panel("Acoes")
 				if p then
@@ -1521,6 +1539,9 @@ do
 										local touch = c and c:FindFirstChild("Touch")
 										local toque = touch and touch:FindFirstChild("Toque")
 										b = toque and toque:FindFirstChild("Acao")
+										local body = b and b:FindFirstChild("Corpo")
+										local nested = body and body:FindFirstChild("button")
+										if selectable(nested) then b = nested end
 										if selectable(b) then s.mode = "talk" end
 									end
 								end
