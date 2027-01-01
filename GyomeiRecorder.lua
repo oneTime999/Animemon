@@ -1,10 +1,10 @@
 -- Slow Hub | Gravador de ações da prova Gyomei.
 -- Diagnóstico passivo: não clica, não interfere na batalha, não intercepta remotos.
 -- Executar uma vez para iniciar; GyomeiRecorderStop() para parar e salvar.
-local VERSION = "2.3"
+local VERSION = "2.4"
 local env = (getgenv and getgenv()) or _G
 if env.__GyomeiRecorderRaidObserverV2 then
-    warn("[Gyomei Recorder 2.3] A versão 2.0 ainda está carregada. Salve a gravação, feche o Roblox e abra novamente.")
+    warn("[Gyomei Recorder 2.4] A versão 2.0 ainda está carregada. Salve a gravação, feche o Roblox e abra novamente.")
     return
 end
 if env.__GyomeiRecorder and env.__GyomeiRecorder.active then
@@ -57,7 +57,7 @@ local function payload()
         startedAt = session.startUtc, elapsedMs = elapsed(),
         active = session.active, stopReason = session.stopReason,
         eventCount = #session.events, events = session.events,
-        scope = "Canvas/Dialog and Canvas/Touch pointer targets and manual marks",
+        scope = "Canvas/Dialog and Canvas/Touch pointer targets, trial panels and manual marks",
         dropped = session.dropped,
     }
 end
@@ -105,6 +105,51 @@ local function scopedPath(o)
     return "Canvas/" .. table.concat(parts, "/"), parts[1]
 end
 
+-- Read only known trial panels at input time, independent of the touch overlay.
+local panelNames={"Golpes","Acoes","RaidPremio","RaidPrazo","ProvasTreino","TREINOHASHIRA","Escolha","ALUGUELUZUI","Dialogo"}
+local function visual(pos)
+    local c=canvas()
+    local root=c and c:FindFirstChild("Dialog")
+    local cur=root
+    while cur and cur~=pg do
+        if (cur:IsA("GuiObject") and not cur.Visible) or (cur:IsA("LayerCollector") and not cur.Enabled) then return end
+        cur=cur.Parent
+    end
+    if not root then return end
+    local out={panels={},buttons={},lines={}}
+    local budget=120
+    local function visit(o,depth,parentButton)
+        if budget<=0 then out.partial=true; return end
+        budget=budget-1
+        if o:IsA("TextBox") or (o:IsA("GuiObject") and not o.Visible) then return end
+        if o:IsA("GuiButton") then
+            if #out.buttons>=12 then out.partial=true; return end
+            local a,z=o.AbsolutePosition,o.AbsoluteSize
+            if z.X<=0 or z.Y<=0 then return end
+            parentButton={path=scopedPath(o),text={},x=math.floor(a.X),y=math.floor(a.Y),
+                containsTap=pos.X>=a.X and pos.X<a.X+z.X and pos.Y>=a.Y and pos.Y<a.Y+z.Y}
+            out.buttons[#out.buttons+1]=parentButton
+        end
+        if o:IsA("TextLabel") or o:IsA("TextButton") then
+            local list=parentButton and parentButton.text or out.lines
+            if #list<(parentButton and 3 or 5) and o.Text~="" then list[#list+1]=capText(o.Text,100) end
+        end
+        if depth>=6 then return end
+        for _,child in ipairs(o:GetChildren()) do
+            if budget<=0 then out.partial=true; break end
+            visit(child,depth+1,parentButton)
+        end
+    end
+    for _,name in ipairs(panelNames) do
+        local panel=root:FindFirstChild(name)
+        if panel and panel:IsA("GuiObject") and panel.Visible then
+            out.panels[#out.panels+1]=name
+            visit(panel,0,nil)
+        end
+    end
+    if #out.panels>0 then return out end
+end
+
 local function pointInput(input)
     local kind = input.UserInputType
     if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch then return end
@@ -147,7 +192,9 @@ local function pointInput(input)
             end
         end
     end
+    local ok, view=pcall(visual,pos)
     record("pointer", {
+        visual=ok and view or nil,
         input = kind == Enum.UserInputType.Touch and "touch" or "mouse",
         target = path, label = label, candidates = candidates,
     })
@@ -163,7 +210,7 @@ local function stop(reason)
         return fileName
     end
     if flush() then
-        print("[Gyomei Recorder 2.3] Salvo em " .. fileName)
+        print("[Gyomei Recorder 2.4] Salvo em " .. fileName)
     else
         warn("[Gyomei Recorder] Falha ao salvar. Tente Stop novamente ou use GyomeiRecorderCopy().")
     end
@@ -193,5 +240,5 @@ connection = UserInputService.InputBegan:Connect(function(input)
 end)
 env.__GyomeiRecorder = session
 record("start", {version = VERSION})
-print("[Gyomei Recorder 2.3] Somente toques e cliques. Use GyomeiRecorderStop() para salvar antes de sair.")
+print("[Gyomei Recorder 2.4] Leitura visual a cada toque. Use GyomeiRecorderStop() para salvar antes de sair.")
 return session

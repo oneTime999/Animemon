@@ -90,11 +90,27 @@ assert(s.events[3].data.target=="Canvas/Touch" and #s.events[3].data.candidates=
 assert(s.events[3].data.candidates[1].label=="Jogar" and starts==1)
 hits={overlay,chatButton,b};touch()
 assert(#s.events[4].data.candidates==0)
+menu.Visible=false
+local moves=node("Golpes","Frame",dialog)
+local first=node("Botao","ImageButton",moves)
+node("Name","TextLabel",first).Text="Strike"
+local secondMove=node("Botao","ImageButton",moves)
+secondMove.AbsolutePosition.X=200
+node("Name","TextLabel",secondMove).Text="Other"
+node("Hidden","TextBox",moves).Text="PRIVATE"
+hits={overlay};touch()
+local v=s.events[5].data.visual
+assert(#v.panels==1 and v.panels[1]=="Golpes" and #v.lines==0)
+assert(#v.buttons==2 and v.buttons[1].containsTap and not v.buttons[2].containsTap)
+assert(v.buttons[1].text[1]=="Strike" and starts==1 and writes==0 and encodes==0)
+moves.Visible=false
+touch()
+assert(not s.events[6].data.visual)
 hits={b}
 local name,err=GyomeiRecorderStop()
 assert(name and not err and writes==1 and encodes==1 and not lastPayload.active)
 touch();b.Activated:Fire();GyomeiRecorderStop()
-assert(starts==2 and writes==1 and #s.events==4)
+assert(starts==2 and writes==1 and #s.events==6)
 local second=assert(loadfile("GyomeiRecorder.lua"))()
 for i=1,1000 do touch() end
 assert(second.dropped==1 and writes==1 and encodes==1)
