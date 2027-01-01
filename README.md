@@ -19,3 +19,33 @@ Tabs:
 - **Webhook**: Discord reports (daycare, battles, Gyomei trials) and alerts.
 
 The changelog is in the About section of the Misc tab.
+
+## Gyomei action recorder — diagnostic only
+
+Turn off Auto Gyomei and the other automation before recording a manual trial.
+Run the following command in the same client where you run Slow Hub:
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/oneTime999/Animemon/main/GyomeiRecorder.lua"))()
+```
+
+Play the trial normally, including the menu, team selection, moves and reward screen.
+Stop and save with:
+
+```lua
+getgenv().GyomeiRecorderStop()
+```
+
+Send the single `Gyomei_Acoes_*.json` file from your executor's workspace.
+It saves locally every three seconds and again when stopped. It records visible
+game menu panels, button paths/labels, taps, map tile changes and the Slow Hub
+Gyomei status. It does not intercept network calls, record chat, keys typed into
+text boxes, passwords or send the recording anywhere.
+
+Optional: `getgenv().GyomeiRecorderStatus()` checks progress;
+`getgenv().GyomeiRecorderMark("stuck here")` marks a problem;
+`getgenv().GyomeiRecorderCopy()` copies the JSON if supported by your executor.
+
+The file is limited to around 3 MB or 6,000 events. The recorder can be tested
+with the standalone Lua mock in `tests/GyomeiRecorder_test.lua` (run from the
+repository root). The mock does not simulate a real Roblox session.
