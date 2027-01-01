@@ -2,8 +2,11 @@
 -- Chest Farm (loot every chest and item), Auto Walk (daycare steps), Auto Battle (EV farm),
 -- Auto Alpha, Auto Gyomei (Hashira trial), anti-AFK, auto reconnect, Discord reports and low graphics.
 
-local VERSION = "v3.10"
+local VERSION = "v3.11"
 local CHANGES = table.concat({
+	"v3.11",
+	"• Mobile controls, faster tab changes and on-demand dropdown lists.",
+	"• Reduced settings writes, background UI work and added session diagnostics.",
 	"v3.10",
 	"• Auto Gyomei recognizes nested Talk controls and stable move rows. Waits for the reward button.",
 	"v3.9",
@@ -76,14 +79,18 @@ local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
 local LocalPlayer = Players.LocalPlayer
-local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime")
+local GameFolder = ReplicatedStorage:WaitForChild("AventuraAnime", 20)
+if not GameFolder or not GameFolder:WaitForChild("Client", 20) or not GameFolder:WaitForChild("Data", 20) then
+	warn("[SlowHub] Game data unavailable. Wait for Animemon to load before starting.")
+	return
+end
 
 local WEBHOOK_URL = genv.AnimemonWebhook or ""
 local FLUENT_URL = "https://raw.githubusercontent.com/oneTime999/PcdFnlBossUI/main/main.lua"
 local CONFIG_FILE = "SlowHub_Animemon.json"
 local SCRIPT_URL = "https://raw.githubusercontent.com/oneTime999/Animemon/main/SlowHub.lua"
 
--- shared between hub runs (the raid hook is installed only once per game session)
+-- Shared compatibility state from earlier runs.
 local Shared = genv.__slowHubShared or {}
 genv.__slowHubShared = Shared
 
@@ -135,21 +142,46 @@ pcall(function()
 		end
 	end
 end)
+-- SETTINGS CHECK BEGIN
+Config.HoldTime = math.clamp(Config.HoldTime, 0.1, 5)
+Config.WebhookInterval = math.clamp(math.floor(Config.WebhookInterval), 5, 180)
+Config.FpsCap = math.clamp(math.floor(Config.FpsCap), 10, 60)
+Config.AlphaWaitMin = math.clamp(math.floor(Config.AlphaWaitMin), 1, 30)
+if Config.Axis ~= "Horizontal" and Config.Axis ~= "Vertical" then Config.Axis = "Horizontal" end
+if Config.GyomeiSlot%1 ~= 0 or Config.GyomeiSlot < 1 or Config.GyomeiSlot > 6 then Config.GyomeiSlot = 1 end
+if Config.GyomeiMove%1 ~= 0 or Config.GyomeiMove < 1 or Config.GyomeiMove > 4 then Config.GyomeiMove = 2 end
+if Config.AutoAlpha or Config.AutoGyomei then Config.AutoChests = false end
+-- SETTINGS CHECK END
 local Saved = {}
 for k, v in pairs(Config) do
 	Saved[k] = v
 end
 local loading = true
-local function saveConfig()
-	if loading then
-		return
+-- SETTINGS WRITE BEGIN
+local prefs = {pending = false, status = "Unchanged", writes = 0, uiErrors = 0}
+function prefs.flush()
+	if not prefs.pending then return end
+	prefs.pending = false
+	if type(writefile) ~= "function" then prefs.status = "Session only"; return end
+	local ok = pcall(function()
+		writefile(CONFIG_FILE, HttpService:JSONEncode(Config))
+	end)
+	if ok then
+		prefs.status = "Saved"
+		prefs.writes = prefs.writes + 1
+	else
+		prefs.status = "Save failed"
+		warn("[SlowHub] Could not save preferences")
 	end
-	pcall(function()
-		if writefile then
-			writefile(CONFIG_FILE, HttpService:JSONEncode(Config))
-		end
+end
+local function saveConfig()
+	if loading or not alive or prefs.pending then return end
+	prefs.pending = true
+	task.delay(0.35, function()
+		if alive then prefs.flush() end
 	end)
 end
+-- SETTINGS WRITE END
 
 ---------------------------------------------------------------- game data
 local function safeRequire(module)
@@ -276,6 +308,22 @@ local function duration(seconds)
 end
 
 ---------------------------------------------------------------- input helpers
+local Fluent
+for attempt = 1, 3 do
+	local ok, result = pcall(function()
+		return loadstring(game:HttpGet(FLUENT_URL))()
+	end)
+	if ok and type(result) == "table" and type(result.CreateWindow) == "function" then
+		Fluent = result
+		break
+	end
+	if attempt < 3 then task.wait(attempt) end
+end
+if not Fluent then
+	warn("[SlowHub] could not load the UI library")
+	return
+end
+
 local notify = function() end -- on-screen message; set once the UI is loaded
 local function press(key, down)
 	pcall(function()
@@ -1238,7 +1286,7 @@ local function visible(o)
 		end
 		x = x.Parent
 	end
-	return o ~= nil
+	return x ~= nil
 end
 
 local function realClick(b)
@@ -1573,12 +1621,13 @@ do
 		local priorSignature, stableSince, failedSignature = nil, 0, nil
 		while alive do
 			if not Config.AutoGyomei then
-				f, priorSignature, failedSignature = gyNewFlow(), nil, nil
+				if priorSignature or f.phase ~= "idle" then f, priorSignature, failedSignature = gyNewFlow(), nil, nil end
 				gy.status = "Off"
 				task.wait(0.3)
 			else
 				local ok, s = pcall(view, f)
 				if not ok then
+					if gy.status ~= "Could not read the trial UI; waiting" then prefs.uiErrors = prefs.uiErrors + 1 end
 					gy.status = "Could not read the trial UI; waiting"
 				else
 					local now = os.clock()
@@ -2886,38 +2935,66 @@ local function applyFpsCap()
 end
 
 ---------------------------------------------------------------- UI
-local Fluent
-for attempt = 1, 3 do
-	local ok, result = pcall(function()
-		return loadstring(game:HttpGet(FLUENT_URL))()
-	end)
-	if ok and result then
-		Fluent = result
-		break
-	end
-	task.wait(attempt)
-end
-if not Fluent then
-	warn("[SlowHub] could not load the UI library")
-	return
-end
-
 notify = function(title, text)
 	pcall(function()
 		Fluent:Notify({ Title = title, Content = text, Duration = 4 })
 	end)
 end
 
-local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-local Window = Fluent:CreateWindow({
-	Title = 'Slow <font color="#8B7CF6">Hub</font>',
-	SubTitle = "Animemon  ·  " .. VERSION .. "  ·  by onetime.999",
-	TabWidth = isMobile and 120 or 160,
-	Size = isMobile and UDim2.fromOffset(470, 300) or UDim2.fromOffset(560, 420),
+---------------------------------------------------------------- shutdown
+local function stop()
+	if not alive then
+		return
+	end
+	prefs.flush()
+	alive = false
+	Config.AutoWalk = false
+	Config.AutoAlpha = false
+	Config.AutoGyomei = false
+	Shared.gyMove = nil
+	setWalking(false)
+	releaseAll()
+	setNoTextures(false)
+	setLowGraphics(false)
+	set3D(true)
+	if type(RaidBattle) == "table" and RaidBattle.__slowHubOriginal then
+		RaidBattle.run = RaidBattle.__slowHubOriginal.run
+		RaidBattle.onEvent = RaidBattle.__slowHubOriginal.onEvent
+	end
+	if type(BattleUI) == "table" and BattleUI.__slowHubOriginal then
+		BattleUI.ChooseAction = BattleUI.__slowHubOriginal.ChooseAction
+		BattleUI.Finish = BattleUI.__slowHubOriginal.Finish
+	end
+	for _, c in ipairs(connections) do
+		pcall(function()
+			c:Disconnect()
+		end)
+	end
+	pcall(function()
+		if not Fluent.Unloaded then Fluent:Destroy() end
+	end)
+end
+genv.SlowHubAnimemonStop = stop
+
+Fluent.OnUnload = stop
+local isMobile = UserInputService.TouchEnabled
+local windowOK, Window = pcall(Fluent.CreateWindow, Fluent, {
+	Title = 'Slow <font color="#B4A9FF">Hub</font>',
+	SubTitle = isMobile and VERSION or ("Animemon  ·  " .. VERSION .. "  ·  by onetime.999"),
+	AccentTabs = true,
+	TabWidth = isMobile and 128 or 152,
+	Size = isMobile and UDim2.fromOffset(600, 420) or UDim2.fromOffset(690, 504),
 	Acrylic = false,
 	Theme = "Slow",
 	MinimizeKey = Enum.KeyCode.LeftControl,
 })
+
+if not windowOK or not Window then
+	warn("[SlowHub] Window startup failed: " .. tostring(Window))
+	stop()
+	if Fluent.GUI then pcall(function() Fluent.GUI:Destroy() end) end
+	return
+end
 
 local function multiDefault(map)
 	local list = {}
@@ -2931,14 +3008,24 @@ end
 
 local function liveParagraph(paragraph, getText, every)
 	task.spawn(function()
-		local last
-		while alive do
-			local ok, text = pcall(getText)
-			if ok and text ~= last then
-				last = text
-				pcall(function() paragraph:SetDesc(text) end)
+		local last, failed
+		while alive and not Fluent.Unloaded do
+			local frame = paragraph.Frame
+			local visibleTab = not Window.Minimized
+			while visibleTab and frame and frame ~= Window.Root do
+				if frame:IsA("GuiObject") and not frame.Visible then visibleTab = false end
+				frame = frame.Parent
 			end
-			task.wait(every or 1)
+			if visibleTab then
+				local ok, text = pcall(getText)
+				if ok and text ~= last and alive then
+					ok = pcall(function() paragraph:SetDesc(text) end)
+					if ok then last = text end
+				end
+				if not ok and not failed then prefs.uiErrors = prefs.uiErrors + 1 end
+				failed = not ok
+			end
+			task.wait(visibleTab and (every or 1) or 0.8)
 		end
 	end)
 end
@@ -3123,7 +3210,7 @@ gySection:AddDropdown("GyomeiSlot", {
 end)
 gySection:AddDropdown("GyomeiMove", {
 	Title = "Move",
-	Description = "Move used every turn (1-2 top row, 3-4 bottom row). Hollow Purple = 2",
+	Description = "Move position each turn. Top row 1–2, bottom row 3–4.",
 	Values = { "1", "2", "3", "4" },
 	Default = tostring(Saved.GyomeiMove or 2),
 }):OnChanged(function(value)
@@ -3131,7 +3218,7 @@ gySection:AddDropdown("GyomeiMove", {
 	saveConfig()
 end)
 gySection:AddParagraph({
-	Title = "Trial path",
+	Title = "Interface mode",
 	Content = "Uses the recorded menus. Waits up to 45 seconds after team selection or Repeat. No direct server start.",
 })
 liveParagraph(gySection:AddParagraph({ Title = "Gyomei", Content = "-" }), function()
@@ -3525,7 +3612,7 @@ end)
 miscTab:AddSection("About"):AddParagraph({ Title = "Slow Hub " .. VERSION, Content = CHANGES })
 
 -- Performance -------------------------------------------------------------------------
-local perfTab = Window:AddTab({ Title = "Performance", Icon = "gauge" })
+local perfTab = Window:AddTab({ Title = isMobile and "Perf" or "Performance", Icon = "gauge" })
 local perfSection = perfTab:AddSection("Graphics")
 perfSection:AddToggle("LowGraphics", {
 	Title = "Low Graphics",
@@ -3566,7 +3653,14 @@ perfSection:AddSlider("FpsCap", {
 	saveConfig()
 end)
 
--- Webhook -----------------------------------------------------------------------------
+-- Diagnostics
+liveParagraph(perfTab:AddSection("Diagnostics"):AddParagraph({Title = "Session", Content = "Reading status…"}), function()
+	local size = Window.Root.AbsoluteSize
+	return ("Slow Hub %s  •  UI %s\nWindow %d × %d  •  %s\nSettings %s  •  %d writes\nUI update errors %d"):format(
+		VERSION, tostring(Fluent.Version or "?"), math.floor(size.X), math.floor(size.Y),
+		isMobile and "Touch" or "Desktop", prefs.status, prefs.writes, prefs.uiErrors)
+end, 2)
+-- Webhook
 local hookTab = Window:AddTab({ Title = "Webhook", Icon = "bell" })
 local hookSection = hookTab:AddSection("Discord")
 hookSection:AddToggle("WebhookEnabled", { Title = "Send reports", Default = Config.WebhookEnabled }):OnChanged(function(value)
@@ -3742,47 +3836,7 @@ task.spawn(function()
 				stepsPerSecond, fmt(stepsPerSecond * 3600), fmt(sessionSteps), duration(walkTime())))
 			show(hookStatus, nil, lastWebhook)
 		end)
-		if Fluent.Unloaded and alive then
-			task.spawn(function()
-				if genv.SlowHubAnimemonStop then
-					genv.SlowHubAnimemonStop()
-				end
-			end)
-		end
+		if Fluent.Unloaded and alive then stop() end
 		task.wait(3)
 	end
 end)
-
----------------------------------------------------------------- shutdown
-local function stop()
-	if not alive then
-		return
-	end
-	alive = false
-	Config.AutoWalk = false
-	Config.AutoAlpha = false
-	Config.AutoGyomei = false
-	Shared.gyMove = nil
-	setWalking(false)
-	releaseAll()
-	setNoTextures(false)
-	setLowGraphics(false)
-	set3D(true)
-	if type(RaidBattle) == "table" and RaidBattle.__slowHubOriginal then
-		RaidBattle.run = RaidBattle.__slowHubOriginal.run
-		RaidBattle.onEvent = RaidBattle.__slowHubOriginal.onEvent
-	end
-	if type(BattleUI) == "table" and BattleUI.__slowHubOriginal then
-		BattleUI.ChooseAction = BattleUI.__slowHubOriginal.ChooseAction
-		BattleUI.Finish = BattleUI.__slowHubOriginal.Finish
-	end
-	for _, c in ipairs(connections) do
-		pcall(function()
-			c:Disconnect()
-		end)
-	end
-	pcall(function()
-		Fluent:Destroy()
-	end)
-end
-genv.SlowHubAnimemonStop = stop
