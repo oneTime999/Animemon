@@ -22,31 +22,20 @@ The changelog is in the About section of the Misc tab.
 
 ## Gyomei action recorder — diagnostic only
 
-Turn off Auto Gyomei and the other automation before recording a manual trial.
-Run the following command in the same client where you run Slow Hub:
+Restart Roblox after using an older recorder. For an isolated test, run only the recorder.
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/oneTime999/Animemon/main/GyomeiRecorder.lua"))()
 ```
 
-Play the trial normally, including the menu, team selection, moves and reward screen. Repeat the trial once before stopping if possible.
-Stop and save with:
+Version 2.2 listens only for touch and mouse input over Canvas/Dialog and Canvas/Touch.
+It records the target path, available label and elapsed time. A tap does not prove that
+the server accepted an action. No remote interception, button listeners, polling or autosaves.
+Up to 1,000 records are kept in memory. Stop before leaving to save a single Gyomei_Acoes_*.json file.
 
 ```lua
 getgenv().GyomeiRecorderStop()
 ```
 
-Send the single `Gyomei_Acoes_*.json` file from your executor's workspace.
-It saves locally every three seconds and again when stopped. It records visible
-game menu panels, button paths/labels, taps, map tile changes and the Slow Hub
-Gyomei status. Version 2.1 uses UI events only for trial actions. It removes
-the v2.0 network observer because it may interfere with starting the trial.
-Restart Roblox once after using v2.0, even if you stopped recording.
-
-Optional: `getgenv().GyomeiRecorderStatus()` checks progress;
-`getgenv().GyomeiRecorderMark("stuck here")` marks a problem;
-`getgenv().GyomeiRecorderCopy()` copies the JSON if supported by your executor.
-
-The file is limited to around 3 MB or 6,000 events. The recorder can be tested
-with the standalone Lua mock in `tests/GyomeiRecorder_test.lua` (run from the
-repository root). The mock does not simulate a real Roblox session.
+Use GyomeiRecorderStatus() to check progress, GyomeiRecorderMark("timeout") to mark a problem
+or GyomeiRecorderCopy() to copy the JSON manually. Review the file before sharing.

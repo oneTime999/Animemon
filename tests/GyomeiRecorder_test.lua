@@ -46,13 +46,13 @@ local chatButton=node("Private","TextButton",chat);chatButton.Text="PRIVATE"
 local textbox=node("TextBox","TextBox",menu);textbox.Text="DO NOT LOG"
 local hits={b}
 function pg:GetGuiObjectsAtPosition() return hits end
-local uis={InputEnded=signal()}
+local uis={InputBegan=signal()}
 function uis:GetFocusedTextBox() return self.focus end
 local log={MessageOut=signal()}
-local lastPayload,writes=nil,0
+local lastPayload,writes,encodes=nil,0,0
 local http={}
 function http:JSONEncode(t)
-    if t.format then lastPayload=t end
+    encodes=encodes+1; if t.format then lastPayload=t end
     return "{}"
 end
 local services={Players={LocalPlayer=player},HttpService=http,UserInputService=uis,LogService=log}
@@ -71,35 +71,31 @@ assert(loadfile("GyomeiRecorder.lua"))()
 assert(writes==0 and not __GyomeiRecorder)
 __GyomeiRecorderRaidObserverV2=nil
 local s=assert(loadfile("GyomeiRecorder.lua"))()
-assert(s.active and writes==1 and lastPayload.active and #s.events==2)
-assert(s.events[2].data.buttons[1].path=="Canvas/Dialog/ProvasTreino/Jogar")
-assert(#s.events[2].data.buttons==1)
--- Ação real e clique no jogo; nenhuma ação da interface de chat.
+assert(s.active and writes==0 and encodes==0 and not task.loop)
+assert(#b.Activated.listeners==1 and #pg.DescendantAdded.listeners==0 and #log.MessageOut.listeners==0)
+local function touch()
+    uis.InputBegan:Fire({UserInputType=2,Position={X=21,Y=31}})
+end
+touch()
 b.Activated:Fire()
-assert(starts==1)
-uis.InputEnded:Fire({UserInputType=2,Position={X=21,Y=31}})
-local n=#s.events
-chatButton.Activated:Fire()
-hits={chatButton};uis.InputEnded:Fire({UserInputType=2,Position={X=21,Y=31}})
-assert(#s.events==n)
-uis.focus=textbox;hits={b};uis.InputEnded:Fire({UserInputType=2,Position={X=21,Y=31}});uis.focus=nil
-assert(#s.events==n)
--- O botão foi criado durante a prova e deve ser conectado automaticamente.
-local b2=node("SIM","TextButton",menu);b2.Text="SIM";pg.DescendantAdded:Fire(b2)
-b2.Activated:Fire()
-assert(s.events[#s.events].kind=="state")
-assert(#s.events[#s.events].data.buttons==2)
-log.MessageOut:Fire("[SlowHub Gyomei] Waiting for the trial to open")
-assert(s.events[#s.events].kind=="slowhub_status")
+assert(starts==1 and #s.events==2 and s.events[2].data.label=="Jogar")
+assert(s.events[2].data.target=="Canvas/Dialog/ProvasTreino/Jogar")
+hits={chatButton};touch()
+hits={textbox};touch()
+hits={b};uis.focus=textbox;touch();uis.focus=nil
+assert(#s.events==2 and encodes==0 and writes==0)
 local name,err=GyomeiRecorderStop()
-assert(name and not err and not s.active and writes==2 and lastPayload.stopReason=="parada_manual")
-local prev=#s.events
-b.Activated:Fire();b2.Activated:Fire();log.MessageOut:Fire("[SlowHub Gyomei] Test")
-assert(#s.events==prev and starts==2)
-GyomeiRecorderStop();assert(writes==2)
--- A segunda execução e o limite de tamanho não devem causar recursão.
+assert(name and not err and writes==1 and encodes==1 and not lastPayload.active)
+touch();b.Activated:Fire();GyomeiRecorderStop()
+assert(starts==2 and writes==1 and #s.events==2)
 local second=assert(loadfile("GyomeiRecorder.lua"))()
-second.bytes=3*1024*1024
-GyomeiRecorderMark("limit")
-assert(not second.active and lastPayload.stopReason=="limite_de_gravacao")
-print("Gravador: testes locais aprovados.")
+for i=1,1000 do touch() end
+assert(second.dropped==1 and writes==1 and encodes==1)
+local save=writefile
+writefile=nil
+local _,problem=GyomeiRecorderStop()
+assert(problem and not second.active)
+writefile=save
+GyomeiRecorderStop()
+assert(writes==2)
+print("OK")
