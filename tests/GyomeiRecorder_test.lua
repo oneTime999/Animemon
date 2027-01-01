@@ -84,10 +84,17 @@ hits={chatButton};touch()
 hits={textbox};touch()
 hits={b};uis.focus=textbox;touch();uis.focus=nil
 assert(#s.events==2 and encodes==0 and writes==0)
+local overlay=node("Touch","Frame",canvas)
+hits={overlay,b,b};touch()
+assert(s.events[3].data.target=="Canvas/Touch" and #s.events[3].data.candidates==1)
+assert(s.events[3].data.candidates[1].label=="Jogar" and starts==1)
+hits={overlay,chatButton,b};touch()
+assert(#s.events[4].data.candidates==0)
+hits={b}
 local name,err=GyomeiRecorderStop()
 assert(name and not err and writes==1 and encodes==1 and not lastPayload.active)
 touch();b.Activated:Fire();GyomeiRecorderStop()
-assert(starts==2 and writes==1 and #s.events==2)
+assert(starts==2 and writes==1 and #s.events==4)
 local second=assert(loadfile("GyomeiRecorder.lua"))()
 for i=1,1000 do touch() end
 assert(second.dropped==1 and writes==1 and encodes==1)

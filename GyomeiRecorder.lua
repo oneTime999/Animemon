@@ -1,10 +1,10 @@
 -- Slow Hub | Gravador de ações da prova Gyomei.
 -- Diagnóstico passivo: não clica, não interfere na batalha, não intercepta remotos.
 -- Executar uma vez para iniciar; GyomeiRecorderStop() para parar e salvar.
-local VERSION = "2.2"
+local VERSION = "2.3"
 local env = (getgenv and getgenv()) or _G
 if env.__GyomeiRecorderRaidObserverV2 then
-    warn("[Gyomei Recorder 2.2] A versão 2.0 ainda está carregada. Salve a gravação, feche o Roblox e abra novamente.")
+    warn("[Gyomei Recorder 2.3] A versão 2.0 ainda está carregada. Salve a gravação, feche o Roblox e abra novamente.")
     return
 end
 if env.__GyomeiRecorder and env.__GyomeiRecorder.active then
@@ -124,9 +124,32 @@ local function pointInput(input)
     elseif top:IsA("TextLabel") then
         label = capText(top.Text, 90)
     end
+    local candidates, seen = {}, {}
+    if path == "Canvas/Touch" or path == "Canvas/Touch/Toque" or path == "Canvas/Dialog" then
+        for i=2,math.min(#hits,32) do
+            local hit = hits[i]
+            if not scopedPath(hit) then break end
+            local x, candidate = hit, nil
+            while x and x ~= pg do
+                if x:IsA("GuiObject") and not x.Visible then candidate=nil; break end
+                if x:IsA("GuiButton") then candidate=x end
+                x=x.Parent
+            end
+            if x==pg and not candidate and hit:IsA("TextLabel") then candidate=hit end
+            if candidate and not seen[candidate] then
+                seen[candidate]=true
+                local text
+                if candidate:IsA("TextButton") or candidate:IsA("TextLabel") then
+                    text=capText(candidate.Text,90)
+                elseif hit:IsA("TextLabel") then text=capText(hit.Text,90) end
+                candidates[#candidates+1]={path=scopedPath(candidate),label=text}
+                if #candidates>=4 then break end
+            end
+        end
+    end
     record("pointer", {
         input = kind == Enum.UserInputType.Touch and "touch" or "mouse",
-        target = path, label = label,
+        target = path, label = label, candidates = candidates,
     })
 end
 
@@ -140,7 +163,7 @@ local function stop(reason)
         return fileName
     end
     if flush() then
-        print("[Gyomei Recorder 2.2] Salvo em " .. fileName)
+        print("[Gyomei Recorder 2.3] Salvo em " .. fileName)
     else
         warn("[Gyomei Recorder] Falha ao salvar. Tente Stop novamente ou use GyomeiRecorderCopy().")
     end
@@ -170,5 +193,5 @@ connection = UserInputService.InputBegan:Connect(function(input)
 end)
 env.__GyomeiRecorder = session
 record("start", {version = VERSION})
-print("[Gyomei Recorder 2.2] Somente toques e cliques. Use GyomeiRecorderStop() para salvar antes de sair.")
+print("[Gyomei Recorder 2.3] Somente toques e cliques. Use GyomeiRecorderStop() para salvar antes de sair.")
 return session

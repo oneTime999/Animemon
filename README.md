@@ -28,8 +28,8 @@ Restart Roblox after using an older recorder. For an isolated test, run only the
 loadstring(game:HttpGet("https://raw.githubusercontent.com/oneTime999/Animemon/main/GyomeiRecorder.lua"))()
 ```
 
-Version 2.2 listens only for touch and mouse input over Canvas/Dialog and Canvas/Touch.
-It records the target path, available label and elapsed time. A tap does not prove that
+Version 2.3 listens only for touch and mouse input over Canvas/Dialog and Canvas/Touch.
+It keeps the top hit and up to four possible underlying buttons or labels, plus elapsed time. Candidates may be covered by another layer. A tap does not prove that
 the server accepted an action. No remote interception, button listeners, polling or autosaves.
 Up to 1,000 records are kept in memory. Stop before leaving to save a single Gyomei_Acoes_*.json file.
 
