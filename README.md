@@ -39,17 +39,11 @@ getgenv().GyomeiRecorderStop()
 Send the single `Gyomei_Acoes_*.json` file from your executor's workspace.
 It saves locally every three seconds and again when stopped. It records visible
 game menu panels, button paths/labels, taps, map tile changes and the Slow Hub
-Gyomei status. Version 2.0 also observes outgoing namecall requests to the exact
-`ReplicatedStorage.AA_Raid` object, preserving action names, argument order,
-argument types, nil positions and recognized gameplay fields. It masks sensitive
-fields and opaque strings; it does not record chat or text-box input, invoke or
-replay remotes, edit arguments, or upload recordings. RemoteFunction responses
-are not captured. If AA_Raid is a RemoteEvent, incoming client events are also
-observed. This requires executor support for namecall observation; other
-invocation styles may not be visible. After Stop, the observer remains an inert
-passthrough until the session ends, to avoid overwriting other hooks.
+Gyomei status. Version 2.1 uses UI events only for trial actions. It removes
+the v2.0 network observer because it may interfere with starting the trial.
+Restart Roblox once after using v2.0, even if you stopped recording.
 
-Optional: `getgenv().GyomeiRecorderStatus()` checks progress (look for `AA_Raid: active` and a request count above zero);
+Optional: `getgenv().GyomeiRecorderStatus()` checks progress;
 `getgenv().GyomeiRecorderMark("stuck here")` marks a problem;
 `getgenv().GyomeiRecorderCopy()` copies the JSON if supported by your executor.
 
