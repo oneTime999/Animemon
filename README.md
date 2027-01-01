@@ -1,22 +1,25 @@
 # Slow Hub - Animemon
 
-by onetime.999 · v3.11
+by onetime.999 · v3.12
 
 ```lua
 getgenv().AnimemonWebhook = "YOUR_WEBHOOK_URL" -- optional
 loadstring(game:HttpGet("https://raw.githubusercontent.com/oneTime999/Animemon/main/SlowHub.lua"))()
 ```
 
-PcdFnlBossUI 1.2 adds stacked touch controls, on-demand dropdowns and bounded window dragging.
+PcdFnlBossUI 1.3 uses compact touch navigation. Select one of seven color themes in **Perf → Appearance**.
+**Gyomei → Resync menu** rechecks the visible panel after a timeout. It stays locked while a trial is active or still loading. The UI checks active buttons every 110 ms and waits for stable geometry. This does not shorten server loading times.
+
+**Webhook → Delivery** shows confirmed HTTP success, failures, skipped messages and the queue. **Report each trial** is opt-in and requires reports and Gyomei progress. **Show player name in footer** controls the name in the footer only. Manual reports can be sent with scheduled reporting disabled. The queue holds up to ten pending messages, coalesces duplicate titles, and retries once after a 429 cooldown. A 12-second timeout means delivery is unknown. No automatic resend on timeout.
 Open **Performance** (**Perf** on mobile) → **Diagnostics** to check the UI version, window size, preference writes and UI refresh errors. Preferences are written in batches every 350 ms when changed and flushed on unload. Gyomei still uses the visual trial flow.
 
-Run `texlua tests/Preferences_test.lua` and `texlua tests/GyomeiFlow_test.lua` from the repository root for local simulation tests.
+Run `texlua tests/Delivery_test.lua`, `texlua tests/Preferences_test.lua` and `texlua tests/GyomeiFlow_test.lua` from the repository root for local simulation tests.
 
 Tabs:
 
 - **Steps**: Auto Walk for daycare steps (pauses by itself in battles, Auto Alpha and Auto Gyomei), anti-AFK, auto reconnect.
 - **Battle**: Auto Battle (strongest move against each wild Animon, orb by catch rules, flee list) and Auto Alpha (goes to each picked Alpha's grass, stays inside it, fights the Alpha, then the next one).
-- **Gyomei**: Auto Gyomei, the Hashira Stone Pillar trial in a loop (team slot and move are configurable). Start beside Goto or Gyomei; the v3.11 flow recognizes nested Talk buttons and individual move rows, follows the recorded menus, waits up to 45 seconds for loading, and uses the repeat menu after rewards.
+- **Gyomei**: Auto Gyomei, the Hashira Stone Pillar trial in a loop (team slot and move are configurable). Start beside Goto or Gyomei; the v3.12 flow recognizes nested Talk buttons and individual move rows, follows the recorded menus, waits up to 45 seconds for loading, and uses the repeat menu after rewards.
 - **Teleport**: Centers, Shops, Gyms, Raids & Bosses, Hashira, NPCs & Services, Farming, Alphas, Hunt Animemon, EV Training and Maps, with search, Back, Nearest Center and Heal now. Live buttons for the Broly red rift, Garou and the Alpha Swarm. The places are static tables made from the game's map data (`-- TP DATA BEGIN` ... `-- TP DATA END`).
 - **Chest Farm**: one toggle loots everything in Items & Chests (198 chests and items): teleports to each one, steps onto it, fires any prompt nearby, waits out battles and comes back when the run is done.
 - **Misc**: position (copy), Rejoin, Server hop, Shiny alert.

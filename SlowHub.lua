@@ -1,9 +1,12 @@
 -- Slow Hub | Animemon  -  by onetime.999
--- Chest Farm (loot every chest and item), Auto Walk (daycare steps), Auto Battle (EV farm),
+-- Chest Farm (loot every chest and item), Auto Walk (daycare steps), Wild battles,
 -- Auto Alpha, Auto Gyomei (Hashira trial), anti-AFK, auto reconnect, Discord reports and low graphics.
 
-local VERSION = "v3.11"
+local VERSION = "v3.12"
 local CHANGES = table.concat({
+	"v3.12",
+	"• Gyomei: faster menu checks, bounded recovery and live phase timing.",
+	"• Compact touch navigation, clearer trial controls and Discord delivery status.",
 	"v3.11",
 	"• Mobile controls, faster tab changes and on-demand dropdown lists.",
 	"• Reduced settings writes, background UI work and added session diagnostics.",
@@ -85,7 +88,7 @@ if not GameFolder or not GameFolder:WaitForChild("Client", 20) or not GameFolder
 	return
 end
 
-local WEBHOOK_URL = genv.AnimemonWebhook or ""
+local WEBHOOK_URL = type(genv.AnimemonWebhook)=="string" and genv.AnimemonWebhook:match("^%s*(.-)%s*$") or ""
 local FLUENT_URL = "https://raw.githubusercontent.com/oneTime999/PcdFnlBossUI/main/main.lua"
 local CONFIG_FILE = "SlowHub_Animemon.json"
 local SCRIPT_URL = "https://raw.githubusercontent.com/oneTime999/Animemon/main/SlowHub.lua"
@@ -103,6 +106,7 @@ end
 
 ---------------------------------------------------------------- config
 local Config = {
+	Theme = "Slow",
 	AutoWalk = false,
 	Axis = "Horizontal",
 	HoldTime = 0.1,
@@ -111,6 +115,8 @@ local Config = {
 	WebhookInterval = 30,
 	WebhookAlerts = true,
 	WebhookGyomei = true,
+	WebhookEachTrial = false,
+	WebhookShowName = true,
 	NoTextures = false,
 	LowGraphics = false,
 	No3D = false,
@@ -490,7 +496,7 @@ end)
 
 ---------------------------------------------------------------- counters (shown in the UI and in the webhook)
 local battleStats = { won = 0, caught = 0, fled = 0, threw = false, lastFoe = "", alphaWon = 0, alphaCaught = 0 }
-local gy = { status = "Off", runs = 0, bp = nil, merit = 0 }
+local gy = { phase = "idle", since = os.clock(), resets = 0, status = "Off", runs = 0, bp = nil, merit = 0 }
 
 ---------------------------------------------------------------- Gyomei progress (for the webhook)
 -- Read only. The same question the game's training screens ask the server (Arco53 _info):
@@ -498,7 +504,7 @@ local gy = { status = "Off", runs = 0, bp = nil, merit = 0 }
 -- Ranks and the merit each one needs come from the game's own TreinoHashiraData.
 local HTData
 local gyTrack = { meritStart = nil, runsStart = nil, times = {}, lastRuns = 0, rank = nil }
-local function trainingInfo()
+local function readTrainingInfo()
 	local store = ReplicatedStorage:FindFirstChild("AventuraAnimeStore")
 	local call = store and store:FindFirstChild("Call")
 	if not call then
@@ -510,6 +516,20 @@ local function trainingInfo()
 	if ok and type(r) == "table" and r.ok and type(r.htp) == "table" then
 		return r.htp
 	end
+end
+local function trainingInfo()
+	-- A delayed optional progress lookup must not hold the Discord queue.
+	if not gyTrack.busy and os.clock() >= (gyTrack.nextRead or 0) then
+		gyTrack.busy = true
+		task.spawn(function()
+			local ok, data = pcall(readTrainingInfo)
+			if ok and data then gyTrack.latest, gyTrack.updated = data, os.clock() end
+			gyTrack.nextRead, gyTrack.busy = os.clock()+4, false
+		end)
+	end
+	local untilTime = os.clock()+1.2
+	while alive and gyTrack.busy and os.clock()<untilTime do task.wait(0.1) end
+	if gyTrack.updated and os.clock()-gyTrack.updated < 20 then return gyTrack.latest end
 end
 local function trainingRanks()
 	if HTData == nil then
@@ -544,6 +564,7 @@ local function gyomeiProgress()
 	end
 	if gyTrack.meritStart == nil then
 		gyTrack.meritStart, gyTrack.runsStart = merit, gy.runs
+		gyTrack.rank = p.rankIndex
 	end
 	p.gained = merit - gyTrack.meritStart
 	p.runs = gy.runs - gyTrack.runsStart
@@ -574,7 +595,7 @@ local function gyomeiField()
 		local eta = (trials and p.perRun) and duration(trials * p.perRun) or nil
 		lines[#lines + 1] = ("**%s** merit to %s%s%s"):format(fmt(p.missing), p.nextName or "?",
 			trials and (" • ~" .. fmt(trials) .. " trials") or "", eta and (" • ~" .. eta) or (trials and " • time shows after 2 trials" or ""))
-	else
+	elseif p.rankIndex and not p.nextName then
 		lines[#lines + 1] = "Highest rank!"
 	end
 	if p.runs > 0 then
@@ -589,17 +610,10 @@ end
 
 ---------------------------------------------------------------- webhook
 local httpRequest = (syn and syn.request) or (http and http.request) or http_request or request
-local lastWebhook = "Waiting"
+local lastWebhook = WEBHOOK_URL=="" and "Not configured" or "Ready"
 
-local function sendWebhook(title, color, warning)
-	if WEBHOOK_URL == "" then
-		lastWebhook = "No webhook URL (set it in your loader)"
-		return
-	end
-	if not httpRequest then
-		lastWebhook = "Executor has no request()"
-		return
-	end
+-- REPORT BEGIN
+local function reportBody(title, color, warning)
 	local fields = {}
 	for i, slot in ipairs(daycareMons()) do
 		local info = monInfo(slot)
@@ -622,7 +636,7 @@ local function sendWebhook(title, color, warning)
 	if battleStats.alphaWon + battleStats.alphaCaught > 0 then
 		extra[#extra + 1] = ("🦖 Alphas: %d beaten • %d caught"):format(battleStats.alphaWon, battleStats.alphaCaught)
 	end
-	if gy.runs > 0 then
+	if Config.WebhookGyomei and gy.runs > 0 then
 		extra[#extra + 1] = ("🪨 Gyomei: %d trials%s"):format(gy.runs, gy.bp and (" • BP " .. fmt(gy.bp)) or "")
 	end
 	fields[#fields + 1] = {
@@ -630,7 +644,7 @@ local function sendWebhook(title, color, warning)
 		inline = false,
 		value = ("⏱ **%s** walking • 👣 **%s** steps • ⚡ **%.1f**/s (~%s/h)\n%s • anti-AFK triggered %dx%s"):format(
 			duration(walkTime()), fmt(sessionSteps), stepsPerSecond, fmt(stepsPerSecond * 3600),
-			Config.AutoWalk and "🟢 walking" or "🔴 stopped", antiAfkCount,
+			walkAllowed() and "🟢 walking" or (Config.AutoWalk and "⏸ paused" or "🔴 stopped"), antiAfkCount,
 			#extra > 0 and ("\n" .. table.concat(extra, "\n")) or ""),
 	}
 	if Config.WebhookGyomei then
@@ -640,30 +654,110 @@ local function sendWebhook(title, color, warning)
 		end
 	end
 	if warning then
-		table.insert(fields, 1, { name = "⚠ Alert", value = warning })
+		local msg = tostring(warning):gsub("https?://%S+", "[link]")
+		if #msg>900 then
+			msg=msg:sub(1,900)
+			while #msg>0 and not utf8.len(msg) do msg=msg:sub(1,-2) end
+		end
+		table.insert(fields, 1, { name = "⚠ Alert", value = msg~="" and msg or "Check Slow Hub" })
 	end
-	local ok, response = pcall(httpRequest, {
-		Url = WEBHOOK_URL,
-		Method = "POST",
-		Headers = { ["Content-Type"] = "application/json" },
-		Body = HttpService:JSONEncode({
-			username = "Slow Hub • Animemon",
-			embeds = { {
-				title = title,
-				color = color or 9206006,
-				fields = fields,
-				footer = { text = LocalPlayer.Name .. " • " .. VERSION .. " • next report in " .. Config.WebhookInterval .. " min" },
-				timestamp = DateTime.now():ToIsoDate(),
-			} },
-		}),
+	return HttpService:JSONEncode({
+		username = "Slow Hub • Animemon",
+		allowed_mentions = {parse = {}},
+		embeds = { {
+			title = title, color = color or 10852863, fields = fields,
+			footer = { text = (Config.WebhookShowName and (LocalPlayer.Name .. "  •  ") or "") .. VERSION },
+			timestamp = DateTime.now():ToIsoDate(),
+		} },
 	})
-	local code = ok and type(response) == "table" and (response.StatusCode or response.status_code)
-	if ok and (not code or (code >= 200 and code < 300)) then
-		lastWebhook = "Sent at " .. os.date("%H:%M")
-	else
-		lastWebhook = "Failed at " .. os.date("%H:%M") .. (code and (" (" .. code .. ")") or "")
+end
+
+-- REPORT END
+-- DELIVERY BEGIN
+local delivery = {queue={}, sent=0, failed=0, skipped=0, cooldown=0, recent={}}
+function delivery.result(response)
+	if type(response)~="table" then return nil end
+	local code=tonumber(response.StatusCode or response.status_code or response.Status)
+	if code~=429 then return code end
+	local headers=response.Headers or response.headers or {}
+	local waitFor=type(headers)=="table" and tonumber(headers["Retry-After"] or headers["retry-after"])
+	if not waitFor then
+		local ok, body=pcall(function() return HttpService:JSONDecode(response.Body or response.body or "") end)
+		if ok and type(body)=="table" then waitFor=tonumber(body.retry_after) end
+	end
+	return code, math.max(1,waitFor or 5)
+end
+function delivery.enabled(item)
+	return alive and (item.manual or Config.WebhookEnabled)
+end
+function delivery.send(item)
+	if not delivery.enabled(item) then return end
+	local payload=reportBody(item.title,item.color,item.warning)
+	for attempt=1,2 do
+		while delivery.enabled(item) and os.clock()<delivery.cooldown do
+			task.wait(math.clamp(delivery.cooldown-os.clock(),0.05,1))
+		end
+		if not delivery.enabled(item) then return end
+		lastWebhook="Sending…"
+		local ok,response,done
+		local deadline=os.clock()+12
+		task.spawn(function()
+			ok,response=pcall(httpRequest,{Url=WEBHOOK_URL,Method="POST",
+				Headers={["Content-Type"]="application/json"},Body=payload})
+			done=true
+		end)
+		while alive and not done and os.clock()<deadline do task.wait(0.1) end
+		if not alive then return end
+		if not done then
+			delivery.failed=delivery.failed+1
+			lastWebhook="Timeout · delivery unconfirmed"
+			return
+		end
+		local code, delay=delivery.result(ok and response or nil)
+		if code and code>=200 and code<300 then
+			delivery.sent=delivery.sent+1
+			lastWebhook="Sent at "..os.date("%H:%M:%S")
+			return
+		end
+		if code==429 then
+			delivery.cooldown=os.clock()+delay+0.15
+			lastWebhook="Rate limited · waiting "..math.ceil(delay).."s"
+		end
+		if code~=429 or attempt==2 then
+			delivery.failed=delivery.failed+1
+			lastWebhook=code and ("Failed · HTTP "..code) or "Delivery unconfirmed"
+			return
+		end
 	end
 end
+local function sendWebhook(title,color,warning,manual)
+	if not alive or not (manual or Config.WebhookEnabled) then return end
+	if WEBHOOK_URL=="" then lastWebhook="Set the webhook URL in your loader"; return end
+	if type(httpRequest)~="function" then lastWebhook="HTTP unavailable"; return end
+	local now=os.clock()
+	for key,expires in pairs(delivery.recent) do if expires<=now then delivery.recent[key]=nil end end
+	if delivery.recent[title] or #delivery.queue>=10 then
+		delivery.skipped=delivery.skipped+1
+		return
+	end
+	delivery.recent[title]=now+(manual and 3 or 8)
+	table.insert(delivery.queue,{title=title,color=color,warning=warning,manual=manual})
+	if delivery.running then return end
+	delivery.running=true
+	task.spawn(function()
+		while alive and #delivery.queue>0 do
+			local item=table.remove(delivery.queue,1)
+			local ok=pcall(delivery.send,item)
+			if not ok then
+				delivery.failed=delivery.failed+1
+				lastWebhook="Could not prepare or send report"
+			end
+			if #delivery.queue>0 then task.wait(0.5) end
+		end
+		delivery.running=false
+	end)
+end
+-- DELIVERY END
 
 -- Gyomei: time of each finished trial (for the estimate) and a Discord message on a new rank
 task.spawn(function()
@@ -676,9 +770,12 @@ task.spawn(function()
 			if #times > 11 then
 				table.remove(times, 1)
 			end
-			if Config.WebhookGyomei and Config.WebhookEnabled then
+			if WEBHOOK_URL~="" and Config.WebhookGyomei and Config.WebhookEnabled then
 				task.wait(3) -- let the server count the prize first
 				local ok, p = pcall(gyomeiProgress)
+				if Config.WebhookEachTrial and Config.WebhookGyomei and Config.WebhookEnabled then
+					sendWebhook(("Gyomei · Trial #%d complete"):format(gy.runs), 10137855)
+				end
 				if ok and p and p.rankIndex then
 					if gyTrack.rank and p.rankIndex > gyTrack.rank then
 						sendWebhook("🎖 New Hashira rank: " .. tostring(p.rank), 15844367)
@@ -1369,6 +1466,8 @@ local function gyNewFlow()
 end
 
 local function gyDecision(f, s, now)
+	-- A tap can fail without the client reporting an error. Recover only on
+	-- unambiguous screens, never submit a second start from an expired load.
 	if s.mode ~= f.mode then
 		f.mode, f.clickedAt = s.mode, nil
 	end
@@ -1376,6 +1475,24 @@ local function gyDecision(f, s, now)
 	if s.wild then return nil, "Paused: wild battle" end
 
 	local mode = s.mode
+	if not s.raidGyomei and not s.timer and s.ready and s.near then
+		local menu = mode=="training" and ((s.near=="gyomei" and s.count==2) or (s.near=="goto" and s.count==5))
+		local expired = f.deadline>0 and now>f.deadline
+		if (f.phase=="opening" or f.phase=="trials" or f.phase=="travel" or f.phase=="team") and expired and (mode=="talk" or menu) then
+			if not f.recovered then
+				f.phase, f.recovered = "idle", true
+			end
+		elseif f.phase=="loading" and expired then
+			if menu and s.near=="gyomei" then
+				return nil, "Load timeout. Confirm the trial manually or resync."
+			end
+		elseif f.phase=="fighting" and menu and s.near=="gyomei" and f.lastFight and now-f.lastFight>=4 then
+			-- A missed reward frame can leave the client on the repeat menu.
+			if not f.returnAt then f.returnAt=now end
+			if now-f.returnAt>=0.6 then f.phase="after_reward" end
+		end
+	end
+	if mode~="training" or s.timer or s.raidGyomei then f.returnAt=nil end
 	local active = f.phase ~= "idle" and f.phase ~= "paused"
 	local battle = s.raidGyomei or f.phase == "fighting" or (f.phase == "loading" and s.timer)
 		or (s.near == "gyomei" and s.timer)
@@ -1425,7 +1542,7 @@ local function gyDecision(f, s, now)
 		if s.near == "gyomei" and s.count == 2 and s.ready then return "repeat", "Repeating the Gyomei trial" end
 		return nil, "Waiting for the known training menu"
 	elseif mode == "dialogue" then
-		if (active or s.near or s.raidGyomei) and s.ready and (not f.clickedAt or now-f.clickedAt >= 0.24) then
+		if (active or s.near or s.raidGyomei) and s.ready and (not f.clickedAt or now-f.clickedAt >= 0.20) then
 			return "dialogue", "Advancing visible dialogue"
 		end
 		return nil, "Waiting for dialogue"
@@ -1435,7 +1552,7 @@ local function gyDecision(f, s, now)
 	-- Never click Talk or leave this location while a trial is loading or fighting.
 	if f.phase == "loading" then
 		if now <= f.deadline then return nil, "Waiting for the trial to load (up to 45 s)" end
-		return nil, "Trial did not open after 45 s; turn Auto Gyomei off/on to retry safely"
+		return nil, "Trial did not open after 45 s; check the screen and resync"
 	elseif f.phase == "fighting" then
 		if f.battleAt and now-f.battleAt > 300 then
 			return nil, "Trial running for 5+ min; waiting for the battle screen"
@@ -1449,7 +1566,7 @@ local function gyDecision(f, s, now)
 	elseif active then
 		if now <= f.deadline then return nil, "Waiting for the next trial screen" end
 		-- A stuck menu isn't a reason to warp or invoke a second trial.
-		return nil, "Menu did not advance; turn Auto Gyomei off/on to retry"
+		return nil, "Menu did not advance; check the screen and resync"
 	end
 
 	if mode == "talk" and s.near and s.ready then return "talk", "Talking to " .. (s.near == "goto" and "Goto" or "Gyomei") end
@@ -1458,6 +1575,10 @@ end
 
 local function gyCommitted(f, action, now)
 	f.clickedAt = now
+	if action=="moves" or action=="actions" then f.lastFight=now end
+	if action=="team" or action=="repeat" or action=="reward" then
+		f.recovered, f.returnAt, f.lastFight = nil, nil, nil
+	end
 	if action == "talk" then f.phase, f.deadline = "opening", now+25
 	elseif action == "open" then f.phase, f.deadline = "trials", now+25
 	elseif action == "trials" then f.phase, f.deadline = "travel", now+30
@@ -1466,6 +1587,21 @@ local function gyCommitted(f, action, now)
 	elseif action == "actions" or action == "moves" then f.phase, f.battleAt = "fighting", f.battleAt or now
 	elseif action == "reward" then f.phase, f.deadline, f.battleAt = "after_reward", now+25, nil
 	end
+end
+local function gySample(f, s, now)
+	if s.signature~=f.signature or s.button~=f.candidate then
+		f.signature, f.candidate, f.stableSince = s.signature, s.button, now
+		f.failed, f.retryAt = 0, nil
+	end
+	if s.mode~="dialogue" and now-f.stableSince<0.10 then s.ready=false end
+	if f.retryAt and now<f.retryAt then return nil, "Input unavailable. Waiting to retry." end
+	if (f.failed or 0)>=2 then return nil, "Input unavailable. Tap manually or resync." end
+	return gyDecision(f,s,now)
+end
+
+local function gyFailure(f, now)
+	f.failed = (f.failed or 0)+1
+	f.retryAt = now + 0.8
 end
 -- GYOMEI DECISION END
 
@@ -1535,6 +1671,13 @@ do
 	end
 
 	local function view(f)
+		local root = canvas()
+		local dialog = root and root:FindFirstChild("Dialog")
+		local function currentPanel(name)
+			local p = dialog and dialog:FindFirstChild(name)
+			return p and visible(p) and p or nil
+		end
+		local panel = dialog and currentPanel or panel
 		local s = { near = gyNear(), timer = panel("RaidPrazo") ~= nil, mode = "none", ready = false }
 		s.raidGyomei = raid.on and raid.id == "ht_gyomei"
 		s.otherRaid = raid.on and raid.id ~= nil and raid.id ~= "ht_gyomei"
@@ -1617,44 +1760,58 @@ do
 
 	-- GYOMEI VIEW END
 	local f, lastPrint = gyNewFlow(), nil
+	local function reset()
+		f = gyNewFlow()
+		gy.phase, gy.since = "idle", os.clock()
+	end
+	function gy.resync()
+		if not Config.AutoGyomei then return end
+		if raid.on or f.phase=="loading" and os.clock()<=f.deadline then
+			notify("Gyomei", "Trial active or loading. Waiting for the current screen.")
+			return
+		end
+		reset()
+		gy.resets = gy.resets+1
+		gy.status = "Reading the visible menu"
+	end
+	function gy.reset() reset() end
+	local function tickUI()
+		local s = view(f)
+		local now = os.clock()
+		local action, status = gySample(f,s,now)
+		gy.status = status
+		if action and s.ready and s.button and selectable(s.button) then
+			local ok, sent = pcall(realClick,s.button)
+			if ok and sent then
+				gyCommitted(f,action,now)
+			else
+				gyFailure(f,now)
+				gy.status = "Input unavailable. Check the selected button."
+			end
+		end
+		if gy.phase~=f.phase then gy.phase, gy.since=f.phase,now end
+		if s.mode=="dialogue" then return 0.10 end
+		if s.button and not (s.mode=="talk" and f.phase=="loading") then return 0.11 end
+		return 0.24
+	end
 	task.spawn(function()
-		local priorSignature, stableSince, failedSignature = nil, 0, nil
 		while alive do
 			if not Config.AutoGyomei then
-				if priorSignature or f.phase ~= "idle" then f, priorSignature, failedSignature = gyNewFlow(), nil, nil end
+				if f.signature or f.phase~="idle" then reset() end
 				gy.status = "Off"
-				task.wait(0.3)
+				task.wait(0.25)
 			else
-				local ok, s = pcall(view, f)
+				local ok, delay = pcall(tickUI)
 				if not ok then
-					if gy.status ~= "Could not read the trial UI; waiting" then prefs.uiErrors = prefs.uiErrors + 1 end
-					gy.status = "Could not read the trial UI; waiting"
-				else
-					local now = os.clock()
-					if s.signature ~= priorSignature then
-						priorSignature, stableSince, failedSignature = s.signature, now, nil
-					end
-					-- Dialogue advances immediately; selectors wait for their animation.
-					if s.mode ~= "dialogue" and now-stableSince < 0.24 then s.ready = false end
-					local action, status = gyDecision(f,s,now)
-					gy.status = status
-					if failedSignature == s.signature then
-						gy.status = "Input unavailable; tap the visible button manually or turn Auto Gyomei off/on"
-					elseif action and s.button and selectable(s.button) then
-						-- One actual click. No server invocation, move rewrite, or delayed double-click.
-						if realClick(s.button) then
-							gyCommitted(f,action,now)
-						else
-							failedSignature = s.signature
-							gy.status = "Input unavailable; tap the visible button manually or turn Auto Gyomei off/on"
-						end
-					end
+					f.signature, f.candidate = nil, nil
+					if gy.status~="Could not read the trial UI; waiting" then prefs.uiErrors=prefs.uiErrors+1 end
+					gy.status="Could not read the trial UI; waiting"
 				end
-				task.wait(0.24)
+				task.wait(ok and delay or 0.5)
 			end
-			if gy.status ~= lastPrint then
-				lastPrint = gy.status
-				print("[SlowHub Gyomei] " .. gy.status)
+			if gy.status~=lastPrint then
+				lastPrint=gy.status
+				print("[SlowHub Gyomei] "..gy.status)
 			end
 		end
 	end)
@@ -2977,15 +3134,16 @@ end
 genv.SlowHubAnimemonStop = stop
 
 Fluent.OnUnload = stop
+if not table.find(Fluent.Themes, Config.Theme) then Config.Theme, Saved.Theme = "Slow", "Slow" end
 local isMobile = UserInputService.TouchEnabled
 local windowOK, Window = pcall(Fluent.CreateWindow, Fluent, {
-	Title = 'Slow <font color="#B4A9FF">Hub</font>',
+	Title = "Slow Hub",
 	SubTitle = isMobile and VERSION or ("Animemon  ·  " .. VERSION .. "  ·  by onetime.999"),
 	AccentTabs = true,
 	TabWidth = isMobile and 128 or 152,
 	Size = isMobile and UDim2.fromOffset(600, 420) or UDim2.fromOffset(690, 504),
 	Acrylic = false,
-	Theme = "Slow",
+	Theme = Config.Theme,
 	MinimizeKey = Enum.KeyCode.LeftControl,
 })
 
@@ -3083,7 +3241,7 @@ end)
 
 -- Battle ------------------------------------------------------------------------------
 local battleTab = Window:AddTab({ Title = "Battle", Icon = "swords" })
-local battleSection = battleTab:AddSection("Auto Battle (EV farm)")
+local battleSection = battleTab:AddSection("Wild battles")
 battleSection:AddToggle("AutoBattle", {
 	Title = "Auto Battle",
 	Description = "Fights wild Animon by itself; throws an orb when a catch rule matches",
@@ -3190,18 +3348,28 @@ end, 1)
 
 -- Gyomei ------------------------------------------------------------------------------
 local gyTab = Window:AddTab({ Title = "Gyomei", Icon = "mountain" })
-local gySection = gyTab:AddSection("Auto Gyomei (Hashira trial)")
+local gySection = gyTab:AddSection("Stone Pillar")
 gySection:AddToggle("AutoGyomei", {
 	Title = "Auto Gyomei",
-	Description = "Stand beside Goto or Gyomei. Fights with the chosen move and repeats from the trial menu.",
+	Description = "Start beside Goto or Gyomei.",
 	Default = Saved.AutoGyomei,
 }):OnChanged(function(value)
+	if Config.AutoGyomei ~= value then gy.reset() end
 	Config.AutoGyomei = value
 	saveConfig()
 end)
+liveParagraph(gySection:AddParagraph({ Title = "Session", Content = "Off" }), function()
+	local elapsed = Config.AutoGyomei and ("  ·  " .. duration(os.clock()-gy.since)) or ""
+	return ("%s%s\n%d trials    +%s merit%s"):format(gy.status,elapsed,gy.runs,fmt(gy.merit),gy.bp and ("    "..fmt(gy.bp).." BP") or "")
+end, 0.5)
+gySection:AddButton({
+	Title = "Resync menu",
+	Description = "Recheck the visible screen after a timeout.",
+	Callback = gy.resync,
+})
+gySection = gyTab:AddSection("Battle setup")
 gySection:AddDropdown("GyomeiSlot", {
-	Title = "Team slot to send",
-	Description = "Position of the Animon in your team (1 to 6)",
+	Title = "Team slot",
 	Values = { "1", "2", "3", "4", "5", "6" },
 	Default = tostring(Saved.GyomeiSlot or 1),
 }):OnChanged(function(value)
@@ -3217,14 +3385,6 @@ gySection:AddDropdown("GyomeiMove", {
 	Config.GyomeiMove = tonumber(value) or 2
 	saveConfig()
 end)
-gySection:AddParagraph({
-	Title = "Interface mode",
-	Content = "Uses the recorded menus. Waits up to 45 seconds after team selection or Repeat. No direct server start.",
-})
-liveParagraph(gySection:AddParagraph({ Title = "Gyomei", Content = "-" }), function()
-	return ("%s\nTrials: %d • Merit: +%d%s"):format(gy.status, gy.runs, gy.merit, gy.bp and (" • BP: " .. fmt(gy.bp)) or "")
-end, 1)
-
 -- Teleport ----------------------------------------------------------------------------
 local tpTab = Window:AddTab({ Title = "Teleport", Icon = "map-pin" })
 local tpSection = tpTab:AddSection("Places")
@@ -3442,7 +3602,7 @@ healSection:AddButton({
 		healNow(Config.HealBack)
 	end,
 })
-local liveSection = tpTab:AddSection("Live (the game changes these)")
+local liveSection = tpTab:AddSection("Live events")
 local liveInfo = liveSection:AddParagraph({ Title = "Now", Content = "-" })
 liveParagraph(liveInfo, function()
 	local lines = {}
@@ -3613,6 +3773,16 @@ miscTab:AddSection("About"):AddParagraph({ Title = "Slow Hub " .. VERSION, Conte
 
 -- Performance -------------------------------------------------------------------------
 local perfTab = Window:AddTab({ Title = isMobile and "Perf" or "Performance", Icon = "gauge" })
+local appearance = perfTab:AddSection("Appearance")
+appearance:AddDropdown("Theme", {
+	Title = "Color theme", Values = Fluent.Themes, Default = Config.Theme,
+}):OnChanged(function(value)
+	if value and value ~= Config.Theme and table.find(Fluent.Themes, value) then
+		Fluent:SetTheme(value)
+		Config.Theme = value
+		saveConfig()
+	end
+end)
 local perfSection = perfTab:AddSection("Graphics")
 perfSection:AddToggle("LowGraphics", {
 	Title = "Low Graphics",
@@ -3663,12 +3833,20 @@ end, 2)
 -- Webhook
 local hookTab = Window:AddTab({ Title = "Webhook", Icon = "bell" })
 local hookSection = hookTab:AddSection("Discord")
+liveParagraph(hookSection:AddParagraph({Title="Delivery",Content=lastWebhook}), function()
+	return ("%s\n%d sent   %d failed   %d skipped   %d queued"):format(lastWebhook,delivery.sent,delivery.failed,delivery.skipped,#delivery.queue)
+end,1)
+hookSection:AddButton({
+	Title = "Send report now",
+	Callback = function() sendWebhook("📋 Manual report", 9206006, nil, true) end,
+})
+hookSection = hookTab:AddSection("Schedule")
 hookSection:AddToggle("WebhookEnabled", { Title = "Send reports", Default = Config.WebhookEnabled }):OnChanged(function(value)
 	Config.WebhookEnabled = value
 	saveConfig()
 end)
 hookSection:AddSlider("WebhookInterval", {
-	Title = "Report every (minutes)",
+	Title = "Interval (minutes)",
 	Min = 5,
 	Max = 180,
 	Default = Config.WebhookInterval,
@@ -3677,6 +3855,7 @@ hookSection:AddSlider("WebhookInterval", {
 	Config.WebhookInterval = math.floor(value)
 	saveConfig()
 end)
+hookSection = hookTab:AddSection("Notifications")
 hookSection:AddToggle("WebhookAlerts", {
 	Title = "Alerts",
 	Description = "Stuck walking, disconnects and Alphas beaten or caught",
@@ -3687,20 +3866,27 @@ hookSection:AddToggle("WebhookAlerts", {
 end)
 hookSection:AddToggle("WebhookGyomei", {
 	Title = "Gyomei progress",
-	Description = "Rank, merit, what is left for the next rank and how long it takes; warns on a new rank",
+	Description = "Include rank, merit, estimated time and rank-up alerts.",
 	Default = Config.WebhookGyomei,
 }):OnChanged(function(value)
 	Config.WebhookGyomei = value
 	saveConfig()
 end)
-local hookStatus = hookSection:AddParagraph({ Title = "Webhook", Content = lastWebhook })
-hookSection:AddButton({
-	Title = "Send report now",
-	Callback = function()
-		task.spawn(sendWebhook, "📋 Manual report", 9206006)
-	end,
-})
-
+hookSection:AddToggle("WebhookEachTrial", {
+	Title = "Report each trial",
+	Description = "Requires reports and Gyomei progress.",
+	Default = Config.WebhookEachTrial,
+}):OnChanged(function(value)
+	Config.WebhookEachTrial = value
+	saveConfig()
+end)
+hookSection:AddToggle("WebhookShowName", {
+	Title = "Show player name in footer",
+	Default = Config.WebhookShowName,
+}):OnChanged(function(value)
+	Config.WebhookShowName = value
+	saveConfig()
+end)
 Window:SelectTab(1)
 
 -- restore everything that was on last time
@@ -3834,7 +4020,6 @@ task.spawn(function()
 			end
 			show(statusParagraph, title, ("%.1f steps/s • ~%s XP/h\nSession: %s steps • walking %s"):format(
 				stepsPerSecond, fmt(stepsPerSecond * 3600), fmt(sessionSteps), duration(walkTime())))
-			show(hookStatus, nil, lastWebhook)
 		end)
 		if Fluent.Unloaded and alive then stop() end
 		task.wait(3)

@@ -129,3 +129,39 @@ for _,r in ipairs({{34.836,35.167,52.137,52.506,60.238,63.937},{84.134,85.006,10
 	step(r[6],"training","gyomei","repeat",{count=2})
 end
 print("Gyomei flow and UI adapter: all regression tests passed")
+-- Transient input failure, loading lock, and a missed reward panel.
+local sample,fail=assert(load(code.."\nreturn gySample,gyFailure"))()
+f=new()
+local function read(t,button)
+ return sample(f,{mode="talk",near="gyomei",signature="talk",button=button,ready=true},t)
+end
+assert(not read(0,talk))
+assert(read(0.11,talk)=="talk")
+fail(f,0.11)
+assert(not read(0.8,talk) and read(1,talk)=="talk")
+fail(f,1)
+assert(not read(3,talk))
+local replacement=fakeButton("button",0,0,40,40)
+assert(not read(4,replacement) and read(4.12,replacement)=="talk")
+f=new()
+step(1,"talk","gyomei","talk")
+step(27,"talk","gyomei","talk")
+step(54,"talk","gyomei",nil)
+f=new()
+step(1,"team","gyomei","team")
+step(15,"training","gyomei",nil,{count=2})
+step(50,"training","gyomei",nil,{count=2})
+step(55,"actions","gyomei","actions",{timer=true})
+step(56,"moves","gyomei","moves",{timer=true})
+step(64,"training","gyomei",nil,{count=2})
+step(64.9,"training","gyomei","repeat",{count=2})
+step(65.5,"training","gyomei",nil,{count=2})
+-- Read one dialog subtree per sample even if the canvas also has Touch.
+local calls=0
+mock.canvas=function()
+ calls=calls+1
+ return parent("Dialog",parent("Golpes",{Visible=true,buttons={m1,m2,back}}))
+end
+mock.Config.GyomeiMove=2
+assert(view(new()).button==m2 and calls==1)
+print("Gyomei: recovery, input cooldown, cached panel lookup and loading lock passed")
