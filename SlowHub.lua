@@ -2,8 +2,10 @@
 -- Chest Farm (loot every chest and item), Auto Walk (daycare steps), Wild battles,
 -- Auto Alpha, Auto Gyomei (Hashira trial), anti-AFK, auto reconnect, Discord reports and low graphics.
 
-local VERSION = "v3.12"
+local VERSION = "v3.12.1"
 local CHANGES = table.concat({
+	"v3.12.1",
+	"• Webhook delivery status and a pause after a missing destination (HTTP 404).",
 	"v3.12",
 	"• Gyomei: faster menu checks, bounded recovery and live phase timing.",
 	"• Compact touch navigation, clearer trial controls and Discord delivery status.",
@@ -674,7 +676,29 @@ end
 
 -- REPORT END
 -- DELIVERY BEGIN
-local delivery = {queue={}, sent=0, failed=0, skipped=0, cooldown=0, recent={}}
+local delivery = {queue={}, sent=0, failed=0, skipped=0, cooldown=0, recent={}, kind="Info"}
+if WEBHOOK_URL=="" or WEBHOOK_URL=="YOUR_WEBHOOK_URL" then
+	WEBHOOK_URL=""
+	delivery.blocked=true
+	delivery.kind="Warning"
+	lastWebhook="Set AnimemonWebhook in your local loader and reload."
+elseif type(httpRequest)~="function" then
+	delivery.blocked=true
+	delivery.kind="Warning"
+	lastWebhook="HTTP unavailable"
+end
+
+-- Do not keep posting to a missing destination, including reports already queued.
+-- The local loader owns the URL. Never display or persist it in the status panel.
+function delivery.notFound()
+	delivery.blocked=true
+	delivery.kind="Error"
+	delivery.failed=delivery.failed+1
+	delivery.skipped=delivery.skipped+#delivery.queue
+	delivery.queue={}
+	WEBHOOK_URL=""
+	lastWebhook="HTTP 404 · Destination not found. Reports paused. Update AnimemonWebhook in your local loader and reload."
+end
 function delivery.result(response)
 	if type(response)~="table" then return nil end
 	local code=tonumber(response.StatusCode or response.status_code or response.Status)
@@ -688,7 +712,7 @@ function delivery.result(response)
 	return code, math.max(1,waitFor or 5)
 end
 function delivery.enabled(item)
-	return alive and (item.manual or Config.WebhookEnabled)
+	return alive and not delivery.blocked and (item.manual or Config.WebhookEnabled)
 end
 function delivery.send(item)
 	if not delivery.enabled(item) then return end
@@ -698,6 +722,7 @@ function delivery.send(item)
 			task.wait(math.clamp(delivery.cooldown-os.clock(),0.05,1))
 		end
 		if not delivery.enabled(item) then return end
+		delivery.kind="Loading"
 		lastWebhook="Sending…"
 		local ok,response,done
 		local deadline=os.clock()+12
@@ -710,21 +735,29 @@ function delivery.send(item)
 		if not alive then return end
 		if not done then
 			delivery.failed=delivery.failed+1
+			delivery.kind="Warning"
 			lastWebhook="Timeout · delivery unconfirmed"
 			return
 		end
 		local code, delay=delivery.result(ok and response or nil)
+		if code==404 then
+			delivery.notFound()
+			return
+		end
 		if code and code>=200 and code<300 then
+			delivery.kind="Success"
 			delivery.sent=delivery.sent+1
 			lastWebhook="Sent at "..os.date("%H:%M:%S")
 			return
 		end
 		if code==429 then
 			delivery.cooldown=os.clock()+delay+0.15
+			delivery.kind="Warning"
 			lastWebhook="Rate limited · waiting "..math.ceil(delay).."s"
 		end
 		if code~=429 or attempt==2 then
 			delivery.failed=delivery.failed+1
+			delivery.kind="Error"
 			lastWebhook=code and ("Failed · HTTP "..code) or "Delivery unconfirmed"
 			return
 		end
@@ -732,8 +765,7 @@ function delivery.send(item)
 end
 local function sendWebhook(title,color,warning,manual)
 	if not alive or not (manual or Config.WebhookEnabled) then return end
-	if WEBHOOK_URL=="" then lastWebhook="Set the webhook URL in your loader"; return end
-	if type(httpRequest)~="function" then lastWebhook="HTTP unavailable"; return end
+	if delivery.blocked then return end
 	local now=os.clock()
 	for key,expires in pairs(delivery.recent) do if expires<=now then delivery.recent[key]=nil end end
 	if delivery.recent[title] or #delivery.queue>=10 then
@@ -750,6 +782,7 @@ local function sendWebhook(title,color,warning,manual)
 			local ok=pcall(delivery.send,item)
 			if not ok then
 				delivery.failed=delivery.failed+1
+				delivery.kind="Error"
 				lastWebhook="Could not prepare or send report"
 			end
 			if #delivery.queue>0 then task.wait(0.5) end
@@ -3833,13 +3866,30 @@ end, 2)
 -- Webhook
 local hookTab = Window:AddTab({ Title = "Webhook", Icon = "bell" })
 local hookSection = hookTab:AddSection("Discord")
-liveParagraph(hookSection:AddParagraph({Title="Delivery",Content=lastWebhook}), function()
-	return ("%s\n%d sent   %d failed   %d skipped   %d queued"):format(lastWebhook,delivery.sent,delivery.failed,delivery.skipped,#delivery.queue)
-end,1)
-hookSection:AddButton({
-	Title = "Send report now",
-	Callback = function() sendWebhook("📋 Manual report", 9206006, nil, true) end,
-})
+-- DELIVERY PANEL BEGIN
+do
+	local statusOptions={Title="Delivery",Content=lastWebhook,Kind=delivery.kind}
+	local status=hookSection.AddStatus and hookSection:AddStatus(statusOptions) or hookSection:AddParagraph(statusOptions)
+	local send=hookSection:AddButton({
+		Title = "Send report now",
+		Disabled = delivery.blocked or delivery.running,
+		Callback = function() sendWebhook("📋 Manual report", 9206006, nil, true) end,
+	})
+	local previousKind,previousDisabled
+	liveParagraph(status,function()
+		local disabled=not not (delivery.blocked or delivery.running)
+		if disabled~=previousDisabled and send and send.SetDisabled then
+			send:SetDisabled(disabled)
+			previousDisabled=disabled
+		end
+		if previousKind~=delivery.kind and status.SetStatus then
+			status:SetStatus(delivery.kind)
+			previousKind=delivery.kind
+		end
+		return ("%s\n%d sent   %d failed   %d skipped   %d queued"):format(lastWebhook,delivery.sent,delivery.failed,delivery.skipped,#delivery.queue)
+	end,0.5)
+end
+-- DELIVERY PANEL END
 hookSection = hookTab:AddSection("Schedule")
 hookSection:AddToggle("WebhookEnabled", { Title = "Send reports", Default = Config.WebhookEnabled }):OnChanged(function(value)
 	Config.WebhookEnabled = value

@@ -1,16 +1,19 @@
 # Slow Hub - Animemon
 
-by onetime.999 · v3.12
+by onetime.999 · v3.12.1
 
 ```lua
-getgenv().AnimemonWebhook = "YOUR_WEBHOOK_URL" -- optional
+-- getgenv().AnimemonWebhook = "YOUR_WEBHOOK_URL"  -- optional, set privately
 loadstring(game:HttpGet("https://raw.githubusercontent.com/oneTime999/Animemon/main/SlowHub.lua"))()
 ```
 
-PcdFnlBossUI 1.3 uses compact touch navigation. Select one of seven color themes in **Perf → Appearance**.
+PcdFnlBossUI 1.4.1 fits the seven tabs in a 600 × 326 touch window and adjusts search when the on-screen keyboard opens. Select one of eight themes in **Perf → Appearance**.
 **Gyomei → Resync menu** rechecks the visible panel after a timeout. It stays locked while a trial is active or still loading. The UI checks active buttons every 110 ms and waits for stable geometry. This does not shorten server loading times.
 
 **Webhook → Delivery** shows confirmed HTTP success, failures, skipped messages and the queue. **Report each trial** is opt-in and requires reports and Gyomei progress. **Show player name in footer** controls the name in the footer only. Manual reports can be sent with scheduled reporting disabled. The queue holds up to ten pending messages, coalesces duplicate titles, and retries once after a 429 cooldown. A 12-second timeout means delivery is unknown. No automatic resend on timeout.
+
+**HTTP 404 in Delivery** means the configured destination was not found. The hub pauses reports to it, discards pending messages and disables manual send for this session. Check the destination in your Discord channel integrations. Update `AnimemonWebhook` privately in your local loader and reload the hub. Keep the full URL out of shared code, logs and screenshots.
+
 Open **Performance** (**Perf** on mobile) → **Diagnostics** to check the UI version, window size, preference writes and UI refresh errors. Preferences are written in batches every 350 ms when changed and flushed on unload. Gyomei still uses the visual trial flow.
 
 Run `texlua tests/Delivery_test.lua`, `texlua tests/Preferences_test.lua` and `texlua tests/GyomeiFlow_test.lua` from the repository root for local simulation tests.

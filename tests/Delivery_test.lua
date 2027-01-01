@@ -61,3 +61,60 @@ test.Config.WebhookShowName=true;test.Config.WebhookGyomei=true
 embed=build("Test").embeds[1]
 assert(embed.footer.text:find("Player123") and embed.fields[3].name=="test field")
 print("Report: name preference, redaction, UTF-8 and Gyomei fields passed")
+
+-- Exercise the same sequence seen on a phone: queued startup, manual tap and HTTP 404.
+-- All requests here terminate in a local stub. No real URLs or response bodies enter the UI.
+local panelCode=assert(source:match("%-%- DELIVERY PANEL BEGIN\n(.-)\n%-%- DELIVERY PANEL END"))
+local function newSession(url)
+    local state={WEBHOOK_URL=url,Config={WebhookEnabled=true},alive=true,attempts=0,waits={},calls=0}
+    state.reportBody=function() state.calls=state.calls+1;return "mock" end
+    state.httpRequest=function(r)
+        assert(r.Url=="mock")
+        state.attempts=state.attempts+1
+        return {StatusCode=404,Body="never display this response"}
+    end
+    state.task={wait=function() end,spawn=function(fn) table.insert(state.waits,fn) end}
+    local info,submit=assert(load(code.."\nreturn delivery,sendWebhook","missing","t",setmetatable(state,{__index=_G})))()
+    state.delivery=info
+    state.sendWebhook=submit
+    local panel={}
+    state.hookSection={
+        AddStatus=function(_,options)
+            panel.kind=options.Kind
+            return {SetStatus=function(_,kind) panel.kind=kind end}
+        end,
+        AddButton=function(_,options)
+            panel.press=options.Callback
+            panel.disabled=options.Disabled
+            return {SetDisabled=function(_,disabled) panel.disabled=disabled end}
+        end,
+    }
+    state.liveParagraph=function(_,refresh) panel.refresh=refresh end
+    assert(load(panelCode,"panel","t",state))()
+    return state,panel
+end
+local missing,panel=newSession("mock")
+missing.sendWebhook("startup")
+panel.press()
+missing.sendWebhook("scheduled")
+assert(#missing.delivery.queue==3 and #missing.waits==1)
+panel.refresh()
+assert(panel.disabled)
+missing.task.spawn=function(fn) fn() end
+missing.waits[1]()
+local message=panel.refresh()
+assert(panel.disabled and panel.kind=="Error" and message:find("404") and message:find("AnimemonWebhook"))
+assert(not message:find("never display") and not message:find("mock"))
+assert(missing.delivery.failed==1 and missing.delivery.skipped==2 and #missing.delivery.queue==0)
+assert(missing.delivery.blocked and not missing.delivery.running and missing.WEBHOOK_URL=="")
+panel.press()
+missing.sendWebhook("next interval")
+assert(missing.attempts==1 and missing.calls==1 and panel.refresh()==message)
+local unconfigured,warning=newSession("")
+warning.press()
+assert(warning.refresh():find("AnimemonWebhook") and warning.disabled and warning.kind=="Warning")
+assert(unconfigured.attempts==0 and unconfigured.calls==0)
+print("Delivery: 404 pause, queue purge, disabled button, missing setup and safe diagnostics passed")
+local template,placeholder = newSession("YOUR_WEBHOOK_URL")
+placeholder.press()
+assert(placeholder.disabled and template.attempts==0 and template.WEBHOOK_URL=="")
