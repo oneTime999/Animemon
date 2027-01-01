@@ -29,7 +29,7 @@ Run the following command in the same client where you run Slow Hub:
 loadstring(game:HttpGet("https://raw.githubusercontent.com/oneTime999/Animemon/main/GyomeiRecorder.lua"))()
 ```
 
-Play the trial normally, including the menu, team selection, moves and reward screen.
+Play the trial normally, including the menu, team selection, moves and reward screen. Repeat the trial once before stopping if possible.
 Stop and save with:
 
 ```lua
@@ -39,10 +39,17 @@ getgenv().GyomeiRecorderStop()
 Send the single `Gyomei_Acoes_*.json` file from your executor's workspace.
 It saves locally every three seconds and again when stopped. It records visible
 game menu panels, button paths/labels, taps, map tile changes and the Slow Hub
-Gyomei status. It does not intercept network calls, record chat, keys typed into
-text boxes, passwords or send the recording anywhere.
+Gyomei status. Version 2.0 also observes outgoing namecall requests to the exact
+`ReplicatedStorage.AA_Raid` object, preserving action names, argument order,
+argument types, nil positions and recognized gameplay fields. It masks sensitive
+fields and opaque strings; it does not record chat or text-box input, invoke or
+replay remotes, edit arguments, or upload recordings. RemoteFunction responses
+are not captured. If AA_Raid is a RemoteEvent, incoming client events are also
+observed. This requires executor support for namecall observation; other
+invocation styles may not be visible. After Stop, the observer remains an inert
+passthrough until the session ends, to avoid overwriting other hooks.
 
-Optional: `getgenv().GyomeiRecorderStatus()` checks progress;
+Optional: `getgenv().GyomeiRecorderStatus()` checks progress (look for `AA_Raid: active` and a request count above zero);
 `getgenv().GyomeiRecorderMark("stuck here")` marks a problem;
 `getgenv().GyomeiRecorderCopy()` copies the JSON if supported by your executor.
 

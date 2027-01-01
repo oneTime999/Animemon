@@ -1,7 +1,7 @@
 -- Slow Hub | Gravador de ações da prova Gyomei.
--- Diagnóstico passivo: não clica, não interfere na batalha, não intercepta remotos.
+-- Diagnóstico: observa somente AA_Raid e a interface; não envia nem altera ações.
 -- Executar uma vez para iniciar; GyomeiRecorderStop() para parar e salvar.
-local VERSION = "1.0"
+local VERSION = "2.0"
 local env = (getgenv and getgenv()) or _G
 if env.__GyomeiRecorder and env.__GyomeiRecorder.active then
     print("[Gyomei Recorder] Já está gravando. Use GyomeiRecorderStop() primeiro.")
@@ -55,11 +55,12 @@ end
 
 local function payload()
     return {
-        format = "slowhub-gyomei-actions-1", version = VERSION,
+        format = "slowhub-gyomei-actions-2", version = VERSION,
         startedAt = session.startUtc, elapsedMs = elapsed(),
         active = session.active, stopReason = session.stopReason,
         eventCount = #session.events, events = session.events,
-        scope = "game Canvas/Dialog and Canvas/Touch; map attributes; SlowHub Gyomei status",
+        scope = "game Canvas/Dialog and Canvas/Touch; map attributes; SlowHub Gyomei status; AA_Raid request metadata",
+        remoteCapture = session.remote,
     }
 end
 
@@ -88,6 +89,186 @@ local function record(kind, data)
     session.events[#session.events + 1] = event
     session.bytes = session.bytes + #encoded + 1
     session.dirty = true
+end
+
+-- The capture is deliberately restricted to this one game object. It observes
+-- requests but never invokes it, edits arguments, retries or replays a call.
+local remoteHook
+local remoteMeta = {status = "not_started", requests = 0, receivedEvents = 0}
+session.remote = remoteMeta
+
+local knownWords = {
+    ht_gyomei=true, easy=true, normal=true, hard=true, fight=true, item=true,
+    switch=true, flee=true, defend=true, solo=true, act=true, reward=true,
+    repeatTrial=true, repeat_raid=true, start=true, leave=true, ready=true,
+    win=true, lose=true, bonus=true, turn=true, skill=true, move=true,
+}
+local gameplayFields = {
+    kind=true, slot=true, moveSlot=true, teamSlot=true, turn=true, round=true,
+    raid=true, raidId=true, difficulty=true, mode=true, action=true, move=true,
+    moveId=true, skill=true, skillId=true, item=true, itemId=true, target=true,
+    species=true, form=true, ok=true, status=true, t=true, choice=true,
+    treino=true, mer=true, p=true, level=true,
+}
+local gameplayIdentifiers = {
+    kind=true, action=true, mode=true, difficulty=true, raid=true, move=true,
+    moveId=true, skill=true, skillId=true, item=true, itemId=true, species=true, form=true, t=true,
+}
+local function simpleWord(v)
+    return #v <= 56 and v:match("^[%a_][%w_%-]*$") ~= nil
+end
+local function sensitiveKey(k)
+    local n = string.lower(k)
+    return n:find("token",1,true) or n:find("secret",1,true)
+        or n:find("pass",1,true) or n:find("auth",1,true)
+        or n:find("session",1,true) or n:find("cookie",1,true)
+        or n:find("webhook",1,true) or n:find("userid",1,true)
+        or n:find("player",1,true) or n:find("account",1,true)
+        or n:find("email",1,true) or n:find("key",1,true)
+end
+
+local function describeArguments(...)
+    local packed = table.pack(...)
+    local remaining, visited = 120, {}
+    local describe
+    describe = function(v, field, depth, allowValue)
+        remaining = remaining - 1
+        if remaining < 0 then return {type="omitted", reason="limit"} end
+        local t = type(v)
+        if t == "nil" then return {type="nil"} end
+        if t == "boolean" then
+            return allowValue and {type=t,value=v} or {type=t,redacted=true}
+        elseif t == "number" then
+            if allowValue and v == v and math.abs(v) <= 10000 then return {type=t,value=v} end
+            return {type=t,redacted=true}
+        elseif t == "string" then
+            -- Preserve known gameplay enums and explicitly identified game fields.
+            -- Never store opaque strings, session identifiers or arbitrary text.
+            if allowValue and (knownWords[v] or (gameplayIdentifiers[field] and simpleWord(v))) then
+                return {type=t,value=capText(v,56)}
+            end
+            return {type=t,length=#v,redacted=true}
+        elseif t == "table" then
+            if visited[v] then return {type=t,reason="cycle"} end
+            if depth >= 4 then return {type=t,reason="depth"} end
+            visited[v] = true
+            local out = {type=t,entries={}}
+            local used = 0
+            -- next avoids invoking a user table's __pairs metamethod.
+            for k, val in next, v do
+                used = used + 1
+                if used > 24 or remaining <= 0 then out.truncated = true; break end
+                if type(k) == "string" and simpleWord(k) then
+                    if sensitiveKey(k) then
+                        out.entries[#out.entries+1] = {key="[sensitive]",data={type=type(val),redacted=true}}
+                    else
+                        out.entries[#out.entries+1] = {key=capText(k,56),data=describe(val,k,depth+1,gameplayFields[k] == true)}
+                    end
+                elseif type(k) == "number" and k >= 1 and k <= 100 and k%1 == 0 then
+                    out.entries[#out.entries+1] = {key=k,data=describe(val,field,depth+1,allowValue)}
+                else
+                    out.entries[#out.entries+1] = {key="[omitted]",data={type=type(val),redacted=true}}
+                end
+            end
+            visited[v] = nil
+            return out
+        end
+        return {type=t,redacted=true}
+    end
+
+    local action = packed[1]
+    local out = {argumentCount=packed.n, arguments={}, truncated=packed.n>16}
+    if type(action) == "string" and simpleWord(action) and not sensitiveKey(action) then
+        out.action = capText(action,56)
+    end
+    for i=1,math.min(packed.n,16) do
+        local v=packed[i]
+        -- Only the first action, known game enums, small numbers and known
+        -- choice fields are retained. Other strings are represented by type.
+        if i==1 and out.action then
+            out.arguments[i]={type="string",value=out.action}
+        else
+            out.arguments[i]=describe(v,nil,0,true)
+        end
+    end
+    return out
+end
+
+local function captureRemote(kind, method, ...)
+    if not session.active then return end
+    local data = describeArguments(...)
+    data.remote = "ReplicatedStorage.AA_Raid"
+    data.method = method
+    if kind=="remote_request" then
+        remoteMeta.requests = remoteMeta.requests+1
+        data.requestNo=remoteMeta.requests
+    else
+        remoteMeta.receivedEvents=remoteMeta.receivedEvents+1
+    end
+    record(kind,data)
+end
+
+local function startRemoteCapture()
+    local storage = game:GetService("ReplicatedStorage")
+    local target = storage:FindFirstChild("AA_Raid")
+    if not target or not (target:IsA("RemoteFunction") or target:IsA("RemoteEvent")) then
+        remoteMeta.status="remote_not_found"
+        return
+    end
+    remoteMeta.class=target.ClassName
+    if type(hookmetamethod)~="function" or type(getnamecallmethod)~="function" then
+        remoteMeta.status="executor_not_supported"
+        return
+    end
+    -- Install only once per executor session. On Stop the observer is made
+    -- inert instead of blindly overwriting another script's hook.
+    local shared=env.__GyomeiRecorderRaidObserverV2
+    if not shared then
+        shared={}
+        local prior
+        local function inspect(...)
+            local method=getnamecallmethod()
+            if method=="InvokeServer" or method=="FireServer" then
+                shared.sink("remote_request",method,...)
+            end
+        end
+        local function observer(self,...)
+            if shared.target==self and shared.sink then
+                -- A failure in observation must never affect the original call.
+                pcall(inspect,...)
+            end
+            return prior(self,...)
+        end
+        if type(newcclosure)=="function" then observer=newcclosure(observer) end
+        local ok, original=pcall(hookmetamethod,game,"__namecall",observer)
+        if not ok or type(original)~="function" then
+            remoteMeta.status="hook_unavailable"
+            return
+        end
+        prior=original
+        env.__GyomeiRecorderRaidObserverV2=shared
+    end
+    remoteHook=shared
+    shared.target,shared.sink=target,captureRemote
+    remoteMeta.status="active"
+    -- RemoteFunctions return synchronously to the caller; do not wrap or delay
+    -- the return (this could change yield/error semantics). If this object is a
+    -- RemoteEvent, we can additionally observe its incoming client events.
+    if target:IsA("RemoteEvent") then
+        local ok, c=pcall(function()
+            return target.OnClientEvent:Connect(function(...)
+                pcall(captureRemote,"remote_event","OnClientEvent",...)
+            end)
+        end)
+        if ok then session.connections[#session.connections+1]=c end
+    end
+end
+
+local function stopRemoteCapture()
+    if remoteHook and remoteHook.sink==captureRemote then
+        remoteHook.target,remoteHook.sink=nil,nil
+    end
+    if remoteMeta.status=="active" then remoteMeta.status="stopped" end
 end
 
 local function canvas()
@@ -281,6 +462,7 @@ function stop(reason)
         if not session.active then return fileName, session.lastSaveError end
     end
     session.active = false
+    stopRemoteCapture()
     session.ended = os.clock()
     session.stopReason = reason or "parada_manual"
     for _, c in ipairs(session.connections) do pcall(function() c:Disconnect() end) end
@@ -288,7 +470,7 @@ function stop(reason)
     session.connections, session.buttons = {}, {}
     local saved = flush()
     if saved then
-        print(("[Gyomei Recorder] Parado: %s | %d registros"):format(fileName,#session.events))
+        print(("[Gyomei Recorder] Parado: %s | %d registros | %d chamadas AA_Raid"):format(fileName,#session.events,remoteMeta.requests))
     else
         warn("[Gyomei Recorder] Não foi possível salvar. Use GyomeiRecorderCopy() se houver suporte a clipboard.")
     end
@@ -297,7 +479,7 @@ end
 
 env.GyomeiRecorderStop = function() return stop("parada_manual") end
 env.GyomeiRecorderStatus = function()
-    print(("[Gyomei Recorder] %s | %d registros | %s"):format(session.active and "Gravando" or "Parado",#session.events,fileName))
+    print(("[Gyomei Recorder] %s | %d registros | AA_Raid: %s (%d) | %s"):format(session.active and "Gravando" or "Parado",#session.events,remoteMeta.status,remoteMeta.requests,fileName))
     return session.active, #session.events, fileName
 end
 env.GyomeiRecorderMark = function(note)
@@ -326,6 +508,14 @@ end)
 local c = canvas()
 if c then for _, o in ipairs(c:GetDescendants()) do bindButton(o) end end
 record("start", {version = VERSION})
+local remoteOk = pcall(startRemoteCapture)
+if not remoteOk then remoteMeta.status="setup_error" end
+record("remote_capture_status", {status=remoteMeta.status,class=remoteMeta.class})
+if remoteMeta.status~="active" then
+    warn("[Gyomei Recorder] A captura AA_Raid não inicializou: " .. remoteMeta.status)
+else
+    print("[Gyomei Recorder] Captura AA_Raid ativa.")
+end
 captureState(true)
 if not flush() then warn("[Gyomei Recorder] Arquivo não gravado; confira suporte a writefile.") end
 print("[Gyomei Recorder] Gravando. Faça a prova manualmente. Para parar: GyomeiRecorderStop()")
