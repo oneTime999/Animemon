@@ -2,8 +2,11 @@
 -- Chest Farm (loot every chest and item), Auto Walk (daycare steps), Auto Battle (EV farm),
 -- Auto Alpha, Auto Gyomei (Hashira trial), anti-AFK, auto reconnect, Discord reports and low graphics.
 
-local VERSION = "v3.8"
+local VERSION = "v3.9"
 local CHANGES = table.concat({
+	"v3.9",
+	"• Auto Gyomei follows the recorded game menus, waits up to 45 seconds for the trial, and repeats from Gyomei.",
+	"• One input loop, visible dialogue buttons and the complete move grid; no direct trial call or move rewrite.",
 	"v3.8",
 	"• Chest Farm (Teleport tab): one toggle loots everything in Items & Chests — teleports to each",
 	"  chest and item, steps onto it, fires any prompt nearby, waits out battles and comes back at the end.",
@@ -114,9 +117,8 @@ local Config = {
 	AlphaFleeOthers = true,
 	AlphaWaitMin = 5,
 	AutoGyomei = false,
-	GyomeiSlot = 2,
+	GyomeiSlot = 1,
 	GyomeiMove = 2,
-	GyomeiMenus = false,
 	HealBack = true,
 	AutoChests = false,
 	ShinyAlert = true,
@@ -438,7 +440,7 @@ end)
 
 ---------------------------------------------------------------- counters (shown in the UI and in the webhook)
 local battleStats = { won = 0, caught = 0, fled = 0, threw = false, lastFoe = "", alphaWon = 0, alphaCaught = 0 }
-local gy = { status = "Off", runs = 0, bp = nil, merit = 0, startAt = -1e9, fails = 0, menus = false, pending = false, reason = "" }
+local gy = { status = "Off", runs = 0, bp = nil, merit = 0 }
 
 ---------------------------------------------------------------- Gyomei progress (for the webhook)
 -- Read only. The same question the game's training screens ask the server (Arco53 _info):
@@ -819,7 +821,7 @@ end
 -- skip wild battle text: tap the dialog area quickly (never during raids: raid buttons sit there)
 task.spawn(function()
 	while alive do
-		if (Config.AutoBattle or Config.AutoAlpha) and inBattle() and not raid.on then
+		if (Config.AutoBattle or Config.AutoAlpha) and inBattle() and not raid.on and not Config.AutoGyomei then
 			tapScreen(0.5, 0.82)
 			task.wait(0.12)
 		else
@@ -1175,15 +1177,13 @@ task.spawn(function()
 end)
 
 ---------------------------------------------------------------- auto gyomei
--- Hashira trial "Stone Pillar" in a loop.
--- Start: the same server call the game makes after "Are you ready? -> SIM":
---        AA_Raid:InvokeServer("solo", "ht_gyomei", <team slot>, "easy")
--- Fight: presses LUTAR and a move; the move sent to the server is swapped for the chosen one.
--- End:   closes the prize screen, skips the dialog and starts again.
--- If the server refuses the direct start 3 times, it uses the menus (Goto > PROVAS > Gyomei > Jogar > SIM).
-local RaidRemote = ReplicatedStorage:FindFirstChild("AA_Raid")
+-- The recorded client sequence: Goto > PROVAS > Gyomei > SIM > team,
+-- wait for the battle, close reward, then use the repeat menu beside Gyomei.
+-- No direct trial call or outgoing move rewrite.
 local talkButton
-local GOTO = { map = "hashira_campo", x = 56, y = 20, standX = 56, standY = 21, face = "up" }
+-- Disable any old session's move replacement hook without installing a new one.
+genv.__slowHubGyMove = nil
+Shared.gyMove = nil
 
 local RaidBattle = safeRequire(GameFolder.Client:FindFirstChild("RaidBattle"))
 if type(RaidBattle) == "table" then
@@ -1194,12 +1194,6 @@ if type(RaidBattle) == "table" then
 		raid.on = true
 		raid.id = type(ev) == "table" and ev.raid or nil
 		raid.startedAt = os.clock()
-		if raid.id == "ht_gyomei" then
-			gy.pending, gy.fails = false, 0
-			if Config.AutoGyomei then
-				Shared.gyMove = tonumber(Config.GyomeiMove) or 2
-			end
-		end
 		local results = table.pack(pcall(originalRun, st, ev, ...))
 		raid.on = false
 		raid.endedAt = os.clock()
@@ -1225,35 +1219,6 @@ if type(RaidBattle) == "table" then
 	end
 end
 
--- move swap: when the game sends the raid move to the server, the move slot becomes the chosen one.
--- Installed once per game session; it only acts while Auto Gyomei is on and the raid is the Gyomei trial.
-pcall(function()
-	genv.__slowHubGyMove = nil -- turns off the hook of older hub versions (v2.6 - v2.9)
-	if not hookmetamethod or Shared.raidHook or not RaidRemote then
-		return
-	end
-	Shared.raidHook = true
-	local wrap = newcclosure or function(f) return f end
-	local old
-	old = hookmetamethod(game, "__namecall", wrap(function(self, ...)
-		if self == RaidRemote and Shared.gyMove and getnamecallmethod() == "InvokeServer" then
-			local action, _, _, choice = ...
-			if action == "act" and type(choice) == "table" and choice.kind == "fight" then
-				choice.slot = Shared.gyMove
-			end
-		end
-		return old(self, ...)
-	end))
-end)
-
-task.spawn(function()
-	while alive do
-		Shared.gyMove = (Config.AutoGyomei and raid.on and raid.id == "ht_gyomei") and (tonumber(Config.GyomeiMove) or 2) or nil
-		task.wait(0.25)
-	end
-	Shared.gyMove = nil
-end)
-
 local function canvas()
 	local pg = LocalPlayer:FindFirstChild("PlayerGui")
 	local aa = pg and pg:FindFirstChild("AventuraAnime")
@@ -1276,7 +1241,7 @@ end
 
 local function realClick(b)
 	local p = b.AbsolutePosition + b.AbsoluteSize / 2 + GuiService:GetGuiInset()
-	pcall(function()
+	return pcall(function()
 		VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
 		VirtualInputManager:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
 	end)
@@ -1338,206 +1303,292 @@ local function panel(name)
 	return (p and visible(p)) and p or nil
 end
 
-local MENU_PANELS = { "Escolha", "ALUGUELUZUI", "RaidPremio", "ProvasTreino", "TREINOHASHIRA" }
-local function menuOpen()
-	for _, name in ipairs(MENU_PANELS) do
-		if panel(name) then
-			return true
-		end
-	end
-	return false
-end
-
--- the raid counts as running until the game's raid screen closes; if it never closes,
--- 8 seconds after the prize it is treated as finished
-local function raidBusy()
-	if not raid.on then
-		return false
-	end
-	if raid.endedAt > raid.startedAt and os.clock() - raid.endedAt > 8 then
-		return false
-	end
-	return true
-end
-
--- fast taps during the trial: LUTAR, the move button, and the dialog (top of the screen, far from buttons)
-task.spawn(function()
-	while alive do
-		if Config.AutoGyomei and not menuOpen() then
-			local moves = panel("Golpes")
-			local actions = panel("Acoes")
-			local target
-			if moves then
-				local list = buttons(moves, "Botao", 100)
-				target = list[tonumber(Config.GyomeiMove) or 2] or list[1]
-			elseif actions then
-				target = buttons(actions, "Botao")[1] -- LUTAR
-			end
-			if target then
-				click(target)
-				task.wait(0.7)
-			elseif panel("Dialogo") then
-				tapScreen(0.5, 0.25)
-				task.wait(0.15)
-			else
-				task.wait(0.2)
-			end
-		else
-			task.wait(0.25)
-		end
-	end
-end)
-
-local function besideGoto()
-	local loc = location()
-	return loc and loc.map == GOTO.map and loc.x and math.abs(loc.x - GOTO.x) + math.abs(loc.y - GOTO.y) == 1
-end
-
-local function goToGoto()
-	if besideGoto() then
-		return true
-	end
-	gy.status = "Going to Goto"
-	return warpTo(GOTO.map, GOTO.standX, GOTO.standY, GOTO.face)
-end
-
-local function startDirect()
-	if not RaidRemote then
-		return false, "AA_Raid remote not found"
-	end
-	goToGoto()
-	local ok, res = pcall(function()
-		return RaidRemote:InvokeServer("solo", "ht_gyomei", tonumber(Config.GyomeiSlot) or 2, "easy")
-	end)
-	if ok and type(res) == "table" and res.ok then
-		return true
-	end
-	if not ok then
-		return false, tostring(res)
-	end
-	if type(res) == "table" then
-		return false, tostring(res.err or res.erro or res.msg or res.reason or res.motivo or "refused")
-	end
-	return false, tostring(res)
-end
-
--- the game's "talk" button (shows up when you face someone or something you can use)
+-- The exact Talk button in the current game's UI.
 talkButton = function()
 	local c = canvas()
 	local touch = c and c:FindFirstChild("Touch")
 	local talk = touch and touch:FindFirstChild("Toque") and touch.Toque:FindFirstChild("Acao")
-	talk = talk or (c and c:FindFirstChild("Acao", true))
-	if talk and talk:IsA("GuiButton") and visible(talk) then
-		return talk
-	end
+	talk = talk or (c and c:FindFirstChild("Acao", true)) -- legacy Heal helper fallback
+	if talk and talk:IsA("GuiButton") and visible(talk) then return talk end
 end
 
-local function talkToGoto()
-	goToGoto()
-	-- face Goto (he is right above the standing tile): a short tap only turns the character
-	local loc = location()
-	if loc and loc.x == GOTO.standX and loc.y == GOTO.standY then
-		tapKey(Enum.KeyCode.W, 0.06)
-		task.wait(0.3)
-	end
-	local talk = talkButton()
-	if talk then
-		gy.status = "Talking to Goto"
-		realClick(talk)
-		return true
-	end
-	gy.status = "Talk button not visible (stand next to Goto)"
-	return false
+-- GYOMEI DECISION BEGIN
+-- Decision-only state machine, shared with the local regression tests below.
+local function gyNewFlow()
+	return { phase = "idle", deadline = 0, mode = nil, clickedAt = nil, battleAt = nil }
 end
 
-task.spawn(function()
-	local lastPrint, dialogSince
-	while alive do
-		if gy.status ~= lastPrint then
-			lastPrint = gy.status
-			print("[SlowHub Gyomei] " .. gy.status)
+local function gyDecision(f, s, now)
+	if s.mode ~= f.mode then
+		f.mode, f.clickedAt = s.mode, nil
+	end
+	if s.otherRaid then return nil, "Paused: another raid is running" end
+	if s.wild then return nil, "Paused: wild battle" end
+
+	local mode = s.mode
+	local active = f.phase ~= "idle" and f.phase ~= "paused"
+	local battle = s.raidGyomei or f.phase == "fighting" or (f.phase == "loading" and s.timer)
+		or (s.near == "gyomei" and s.timer)
+	if battle and (f.phase == "loading" or f.phase == "idle") then
+		f.phase, f.battleAt = "fighting", now
+	end
+
+	-- The visible dialog container exists even when there is no text to advance.
+	-- Only the actual visible buttons are actionable.
+	if mode == "reward" then
+		if f.phase == "after_reward" then return nil, "Waiting for reward screen to close" end
+		if battle or f.phase == "loading" then
+			return "reward", "Closing the reward screen"
 		end
-		if panel("Dialogo") then
-			dialogSince = dialogSince or os.clock()
-		else
-			dialogSince = nil
+		return nil, "Waiting for the Gyomei trial"
+	elseif mode == "moves" or mode == "actions" then
+		if not battle then return nil, "Waiting for the Gyomei trial" end
+		if f.clickedAt and now - f.clickedAt < 4 then return nil, "Waiting for battle response" end
+		if not s.ready then return nil, mode == "moves" and "Waiting for the complete move layout" or "Waiting for battle actions" end
+		return mode, mode == "moves" and "Choosing configured move" or "Choosing LUTAR"
+	elseif mode == "team" then
+		if f.phase == "loading" or f.phase == "fighting" then return nil, "Waiting for the trial to open" end
+		if (active or s.near == "gyomei") and s.ready then
+			return "team", "Selecting configured team slot"
 		end
-		local useMenus = Config.GyomeiMenus or gy.menus
-		if not Config.AutoGyomei then
-			gy.status = "Off"
-			gy.fails, gy.menus, gy.pending = 0, false, false
-			task.wait(1)
-		elseif panel("RaidPremio") then
-			gy.status = "Prize"
-			click(buttons(panel("RaidPremio"), "Botao")[1])
-			raid.endedAt = os.clock()
-			task.wait(1.2)
-		elseif panel("Golpes") or panel("Acoes") or raidBusy() then
-			gy.status = ("Fighting (move %s)"):format(tostring(Config.GyomeiMove))
-			if raid.on and os.clock() - raid.startedAt > 300 then
-				gy.status = "Trial running for 5+ min: something is stuck on screen"
-			end
-			task.wait(0.4)
-		elseif panel("ALUGUELUZUI") then
-			gy.status = "Picking team slot " .. tostring(Config.GyomeiSlot)
-			click(panel("ALUGUELUZUI"):FindFirstChild("Aluguel" .. tostring(Config.GyomeiSlot), true))
-			gy.startAt = os.clock()
-			task.wait(1.5)
-		elseif panel("Escolha") then
-			gy.status = "Answering SIM"
-			click(buttons(panel("Escolha"), "Botao")[1])
-			task.wait(1.2)
-		elseif panel("ProvasTreino") then
-			gy.status = "Opening the Gyomei trial"
-			local row = panel("ProvasTreino"):FindFirstChild("Prova_gyomei", true)
-			click(row and row:FindFirstChild("Jogar"))
-			task.wait(1.2)
-		elseif panel("TREINOHASHIRA") then
-			gy.status = "Opening PROVAS"
-			click(buttons(panel("TREINOHASHIRA"), "Botao")[1])
-			task.wait(1.2)
-		elseif dialogSince and os.clock() - dialogSince < 12 then
-			gy.status = "Dialog"
-			task.wait(0.3)
-		elseif inBattle() then
-			gy.status = "In a wild battle"
-			task.wait(0.5)
-		elseif os.clock() - gy.startAt < 10 then
-			gy.status = "Waiting for the trial to open"
-			task.wait(0.5)
+		return nil, "Waiting for team selection"
+	elseif mode == "choice" then
+		if f.phase == "team" or f.phase == "loading" or f.phase == "fighting" then
+			return nil, "Waiting for team selection"
+		end
+		if (active or s.near == "gyomei") and s.ready then return "choice", "Confirming SIM" end
+		return nil, "Waiting for the confirmation dialog"
+	elseif mode == "trials" then
+		if f.phase == "travel" or f.phase == "team" or f.phase == "loading" or f.phase == "fighting" then
+			return nil, "Waiting for the selected trial"
+		end
+		if (active or s.near == "goto") and s.ready then return "trials", "Opening the Gyomei trial" end
+		return nil, "Waiting for the Gyomei trial button"
+	elseif mode == "training" then
+		if f.phase == "loading" or f.phase == "fighting" or f.phase == "team" or f.phase == "travel" or f.phase == "trials" then
+			return nil, "Waiting for the next screen"
+		end
+		-- Manual trace: five buttons at Goto, two at Gyomei after the reward.
+		-- Do not guess the first button's meaning on a different menu.
+		if s.near == "goto" and s.count == 5 and s.ready then return "open", "Opening PROVAS" end
+		if s.near == "gyomei" and s.count == 2 and s.ready then return "repeat", "Repeating the Gyomei trial" end
+		return nil, "Waiting for the known training menu"
+	elseif mode == "dialogue" then
+		if (active or s.near or s.raidGyomei) and s.ready and (not f.clickedAt or now-f.clickedAt >= 0.24) then
+			return "dialogue", "Advancing visible dialogue"
+		end
+		return nil, "Waiting for dialogue"
+	end
+
+	-- After slot selection or Repeat, the recorded trial was blank for ~19 s.
+	-- Never click Talk or leave this location while a trial is loading or fighting.
+	if f.phase == "loading" then
+		if now <= f.deadline then return nil, "Waiting for the trial to load (up to 45 s)" end
+		return nil, "Trial did not open after 45 s; turn Auto Gyomei off/on to retry safely"
+	elseif f.phase == "fighting" then
+		if f.battleAt and now-f.battleAt > 300 then
+			return nil, "Trial running for 5+ min; waiting for the battle screen"
+		end
+		return nil, "Waiting for battle animation"
+	elseif f.phase == "after_reward" then
+		if now <= f.deadline then return nil, "Waiting for the repeat menu" end
+		-- If the game returned to its normal map screen, only talk to the trial NPC.
+		if s.near == "gyomei" and mode == "talk" and s.ready then return "talk", "Opening Gyomei's menu" end
+		return nil, "Waiting beside Gyomei"
+	elseif active then
+		if now <= f.deadline then return nil, "Waiting for the next trial screen" end
+		-- A stuck menu isn't a reason to warp or invoke a second trial.
+		return nil, "Menu did not advance; turn Auto Gyomei off/on to retry"
+	end
+
+	if mode == "talk" and s.near and s.ready then return "talk", "Talking to " .. (s.near == "goto" and "Goto" or "Gyomei") end
+	return nil, "Stand beside Goto or Gyomei to begin"
+end
+
+local function gyCommitted(f, action, now)
+	f.clickedAt = now
+	if action == "talk" then f.phase, f.deadline = "opening", now+25
+	elseif action == "open" then f.phase, f.deadline = "trials", now+25
+	elseif action == "trials" then f.phase, f.deadline = "travel", now+30
+	elseif action == "choice" then f.phase, f.deadline = "team", now+25
+	elseif action == "team" or action == "repeat" then f.phase, f.deadline, f.battleAt = "loading", now+45, nil
+	elseif action == "actions" or action == "moves" then f.phase, f.battleAt = "fighting", f.battleAt or now
+	elseif action == "reward" then f.phase, f.deadline, f.battleAt = "after_reward", now+25, nil
+	end
+end
+-- GYOMEI DECISION END
+
+-- GYOMEI VIEW BEGIN
+do
+	-- The actual recorded map coordinates, not a guessed location or server call.
+	local function gyNear()
+		local map = LocalPlayer:GetAttribute("AA_Map")
+		local x, y = LocalPlayer:GetAttribute("AA_X"), LocalPlayer:GetAttribute("AA_Y")
+		if type(map) ~= "string" or type(x) ~= "number" or type(y) ~= "number" then
+			local loc = location() or {}
+			map, x, y = loc.map, loc.x, loc.y
+		end
+		if map ~= "hashira_campo" then return nil end
+		if x == 56 and y == 21 then return "goto" end
+		if x == 11 and y == 28 then return "gyomei" end
+	end
+
+	local function selectable(b)
+		return b and b:IsA("GuiButton") and visible(b) and b.AbsoluteSize.X > 1 and b.AbsoluteSize.Y > 1
+	end
+
+	local function descendant(p, name)
+		local b = p and p:FindFirstChild(name, true)
+		return selectable(b) and b or nil
+	end
+
+	local function configuredSlot(value, lo, hi, default)
+		local n = tonumber(value)
+		if n and n % 1 == 0 and n >= lo and n <= hi then return n end
+		return default
+	end
+
+	-- All four actual move cards must be present and stable. The narrow fifth
+	-- button is Back. Never fall back to another move if the chosen card is absent.
+	local function moveButtons(p)
+		local all = buttons(p, "Botao")
+		local widest = 0
+		for _, b in ipairs(all) do widest = math.max(widest, b.AbsoluteSize.X) end
+		local wide = {}
+		if widest <= 0 then return wide end
+		for _, b in ipairs(all) do
+			if selectable(b) and b.AbsoluteSize.X >= widest * 0.65 then wide[#wide+1] = b end
+		end
+		return wide
+	end
+
+	local function dialogButton(p)
+		local box = p and p:FindFirstChild("Caixa")
+		local inside = box and descendant(box, "TextButton")
+		return inside or descendant(p, "ToqueAvanca")
+	end
+
+	local function view(f)
+		local s = { near = gyNear(), timer = panel("RaidPrazo") ~= nil, mode = "none", ready = false }
+		s.raidGyomei = raid.on and raid.id == "ht_gyomei"
+		s.otherRaid = raid.on and raid.id ~= nil and raid.id ~= "ht_gyomei"
+		s.wild = inBattle() and not s.raidGyomei and not s.timer
+			and f.phase ~= "loading" and f.phase ~= "fighting" and f.phase ~= "after_reward"
+		local p, b, list
+		p = panel("RaidPremio")
+		if p then
+			s.mode, list = "reward", buttons(p, "Botao")
+			if #list == 1 then b = list[1] end
 		else
-			if gy.pending then
-				-- the server said yes last time but the trial never opened on screen
-				gy.pending = false
-				gy.fails = gy.fails + 1
-				gy.reason = "the trial did not open"
-			end
-			if gy.fails >= 3 and not gy.menus then
-				gy.menus = true
-				useMenus = true
-				print("[SlowHub Gyomei] direct start failed 3x (" .. gy.reason .. "), switching to the menus")
-			end
-			if useMenus then
-				talkToGoto()
-				gy.startAt = os.clock() - 6 -- give the menu 4 s to open before trying again
-				task.wait(1)
+			p = panel("Golpes")
+			if p then
+				s.mode, list = "moves", moveButtons(p)
+				if #list == 4 then b = list[configuredSlot(Config.GyomeiMove,1,4,2)] end
 			else
-				gy.status = "Starting the trial"
-				local ok, why = startDirect()
-				gy.startAt = os.clock()
-				if ok then
-					gy.pending = true
-					gy.status = "Trial started"
+				p = panel("Acoes")
+				if p then
+					s.mode, list = "actions", buttons(p,"Botao")
+					if #list == 3 then b = list[1] end
 				else
-					gy.fails = gy.fails + 1
-					gy.reason = why or "?"
-					gy.status = ("Server refused (%d/3): %s"):format(gy.fails, gy.reason)
+					p = panel("ALUGUELUZUI")
+					if p then
+						s.mode = "team"
+						b = descendant(p, "Aluguel" .. configuredSlot(Config.GyomeiSlot,1,6,1))
+					else
+						p = panel("Escolha")
+						if p then
+							s.mode, list = "choice", buttons(p,"Botao")
+							if #list == 2 then b = list[1] end
+						else
+							p = panel("ProvasTreino")
+							if p then
+								s.mode = "trials"
+								b = descendant(p:FindFirstChild("Prova_gyomei", true),"Jogar")
+							else
+								p = panel("TREINOHASHIRA")
+								if p then
+									s.mode, list = "training", buttons(p,"Botao")
+									s.count = #list
+									if (s.near == "goto" and #list == 5) or (s.near == "gyomei" and #list == 2) then
+										b = list[1]
+									end
+								else
+									b = dialogButton(panel("Dialogo"))
+									if b then s.mode = "dialogue"
+									elseif s.timer then s.mode = "timer"
+									else
+										local c = canvas()
+										local touch = c and c:FindFirstChild("Touch")
+										local toque = touch and touch:FindFirstChild("Toque")
+										b = toque and toque:FindFirstChild("Acao")
+										if selectable(b) then s.mode = "talk" end
+									end
+								end
+							end
+						end
+					end
 				end
-				task.wait(0.5)
 			end
 		end
+		s.button = selectable(b) and b or nil
+		s.ready = s.button ~= nil
+		-- Geometry changes during menu animations. Wait for the same candidate
+		-- and same layout on consecutive samples instead of guessing from a partial list.
+		local parts = {s.mode, tostring(s.button), tostring(s.count)}
+		if list then
+			for _, o in ipairs(list) do
+				parts[#parts+1] = tostring(o.AbsolutePosition) .. "/" .. tostring(o.AbsoluteSize)
+			end
+		elseif s.button then
+			parts[#parts+1] = tostring(s.button.AbsolutePosition).."/"..tostring(s.button.AbsoluteSize)
+		end
+		s.signature = table.concat(parts, "|")
+		return s
 	end
-end)
+
+	-- GYOMEI VIEW END
+	local f, lastPrint = gyNewFlow(), nil
+	task.spawn(function()
+		local priorSignature, stableSince, failedSignature = nil, 0, nil
+		while alive do
+			if not Config.AutoGyomei then
+				f, priorSignature, failedSignature = gyNewFlow(), nil, nil
+				gy.status = "Off"
+				task.wait(0.3)
+			else
+				local ok, s = pcall(view, f)
+				if not ok then
+					gy.status = "Could not read the trial UI; waiting"
+				else
+					local now = os.clock()
+					if s.signature ~= priorSignature then
+						priorSignature, stableSince, failedSignature = s.signature, now, nil
+					end
+					-- Dialogue advances immediately; selectors wait for their animation.
+					if s.mode ~= "dialogue" and now-stableSince < 0.24 then s.ready = false end
+					local action, status = gyDecision(f,s,now)
+					gy.status = status
+					if failedSignature == s.signature then
+						gy.status = "Input unavailable; tap the visible button manually or turn Auto Gyomei off/on"
+					elseif action and s.button and selectable(s.button) then
+						-- One actual click. No server invocation, move rewrite, or delayed double-click.
+						if realClick(s.button) then
+							gyCommitted(f,action,now)
+						else
+							failedSignature = s.signature
+							gy.status = "Input unavailable; tap the visible button manually or turn Auto Gyomei off/on"
+						end
+					end
+				end
+				task.wait(0.24)
+			end
+			if gy.status ~= lastPrint then
+				lastPrint = gy.status
+				print("[SlowHub Gyomei] " .. gy.status)
+			end
+		end
+	end)
+end
 
 ---------------------------------------------------------------- teleport menu
 -- Every place below comes from the game's own map data (taken from a dump), so the hub never
@@ -3034,7 +3085,7 @@ local gyTab = Window:AddTab({ Title = "Gyomei", Icon = "mountain" })
 local gySection = gyTab:AddSection("Auto Gyomei (Hashira trial)")
 gySection:AddToggle("AutoGyomei", {
 	Title = "Auto Gyomei",
-	Description = "Starts the Stone Pillar trial, fights with your Animon and the chosen move, repeats",
+	Description = "Stand beside Goto or Gyomei. Fights with the chosen move and repeats from the trial menu.",
 	Default = Saved.AutoGyomei,
 }):OnChanged(function(value)
 	Config.AutoGyomei = value
@@ -3044,9 +3095,9 @@ gySection:AddDropdown("GyomeiSlot", {
 	Title = "Team slot to send",
 	Description = "Position of the Animon in your team (1 to 6)",
 	Values = { "1", "2", "3", "4", "5", "6" },
-	Default = tostring(Saved.GyomeiSlot or 2),
+	Default = tostring(Saved.GyomeiSlot or 1),
 }):OnChanged(function(value)
-	Config.GyomeiSlot = tonumber(value) or 2
+	Config.GyomeiSlot = tonumber(value) or 1
 	saveConfig()
 end)
 gySection:AddDropdown("GyomeiMove", {
@@ -3058,16 +3109,10 @@ gySection:AddDropdown("GyomeiMove", {
 	Config.GyomeiMove = tonumber(value) or 2
 	saveConfig()
 end)
-gySection:AddToggle("GyomeiMenus", {
-	Title = "Start through the menus",
-	Description = "Off (recommended): starts with the game's own server call. On: talks to Goto and goes through PROVAS > Gyomei > SIM",
-	Default = Saved.GyomeiMenus,
-}):OnChanged(function(value)
-	Config.GyomeiMenus = value
-	gy.menus = false
-	gy.fails = 0
-	saveConfig()
-end)
+gySection:AddParagraph({
+	Title = "Trial path",
+	Content = "Uses the recorded menus. Waits up to 45 seconds after team selection or Repeat. No direct server start.",
+})
 liveParagraph(gySection:AddParagraph({ Title = "Gyomei", Content = "-" }), function()
 	return ("%s\nTrials: %d • Merit: +%d%s"):format(gy.status, gy.runs, gy.merit, gy.bp and (" • BP: " .. fmt(gy.bp)) or "")
 end, 1)
