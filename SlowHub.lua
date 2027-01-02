@@ -127,6 +127,11 @@ local Config = {
 	AutoBattle = true,
 	OnlyItachi = true,
 	AutoFarmItachi = true,
+	PPHealMode = "HealCenter", -- "HealCenter" ou "SwapMoves"
+	PPPartySlot = 1,
+	PPEquipSlot = 2,
+	PPLearnedRow = 1,
+	PPLearnedCol = 2,
 	MoveSlot = "Auto",
 	Orb = "orbe",
 	CatchIf = { pesos_treino = true },
@@ -1102,6 +1107,88 @@ if type(BattleUI) == "table" then
 	end
 end
 
+---------------------------------------------------------------- PP recovery (sem Struggle)
+-- Modo padrão: cura no Center (restaura PP/HP). Modo SwapMoves: troca golpes pela UI (Gyomei-style).
+local function findBtn(name, parent, minW)
+	local src = parent or canvas()
+	return (buttons(src, name, minW or 0)[1])
+end
+local function clickPath(name, parent, minW, index)
+	local list = buttons(parent or canvas(), name, minW or 0)
+	local b = list[index or 1]
+	if b then return click(b) end
+	return false
+end
+local function waitVisible(fn, timeout)
+	local t0 = os.clock()
+	while alive and os.clock()-t0 < (timeout or 6) do
+		local ok,v = pcall(fn)
+		if ok and v then return v end
+		task.wait(0.2)
+	end
+	return nil
+end
+local function openPartyMenu()
+	local c = canvas(); if not c then return false end
+	local touch = c:FindFirstChild("Touch")
+	local toque = touch and touch:FindFirstChild("Toque")
+	local menuBtn = toque and toque:FindFirstChild("Menu")
+	if menuBtn and visible(menuBtn) then click(menuBtn); task.wait(0.35) end
+	local ms = c:FindFirstChild("Menu") and c.Menu:FindFirstChild("MenuStart")
+	local painel = ms and ms:FindFirstChild("Painel")
+	local lista = painel and painel:FindFirstChild("Lista")
+	local party = lista and lista:FindFirstChild("Op_party")
+	if party and visible(party) then click(party); task.wait(0.35); return true end
+	return false
+end
+local function swapMoveByIndex(partySlot, equippedSlot, learnedRow, learnedCol)
+	-- Abre Menu>Equipe>CardN>Resumo>Golpes(tab3)>Reaprender(aba5)>clica aprendido>clica equipado>fecha
+	partySlot = partySlot or 1
+	equippedSlot = math.clamp(equippedSlot or 2, 1, 4)
+	learnedRow = math.clamp(learnedRow or 1, 1, 20)
+	learnedCol = math.clamp(learnedCol or 1, 1, 2)
+	local learnedIndex = (learnedRow - 1) * 2 + learnedCol
+	local c = canvas(); if not c then return false, "sem canvas" end
+	openPartyMenu()
+	local menu = c:FindFirstChild("Menu")
+	local prancha = menu and menu:FindFirstChild("Equipe") and menu.Equipe:FindFirstChild("Prancha")
+	if not prancha then return false, "sem equipe" end
+	local cards = buttons(prancha:FindFirstChild("Equipe"), "Card_"..tostring(partySlot), 0)
+	if #cards == 0 then
+		-- fallback: qualquer Card_1..6 por nome
+		for _,o in ipairs((prancha:FindFirstChild("Equipe") or prancha):GetDescendants()) do
+			if o:IsA("GuiButton") and o.Name == "Card_"..tostring(partySlot) and visible(o) then cards={o} break end
+		end
+	end
+	if cards[1] then click(cards[1]); task.wait(0.35) end
+	local detalhe = prancha:FindFirstChild("Detalhe")
+	local escolhido = detalhe and detalhe:FindFirstChild("Escolhido")
+	local detBtns = buttons(escolhido, "Botao", 40)
+	if detBtns[1] then click(detBtns[1]); task.wait(0.35) end -- Resumo
+	local resumo = menu and menu:FindFirstChild("Resumo")
+	local conteudo = resumo and resumo:FindFirstChild("Prancha") and resumo.Prancha:FindFirstChild("Conteudo")
+	local topBtns = buttons(conteudo, "Botao", 40)
+	if topBtns[3] then click(topBtns[3]); task.wait(0.35) end -- aba Golpes
+	local abas = buttons(conteudo and conteudo:FindFirstChild("Aba"), "Botao", 40)
+	if abas[5] then click(abas[5]); task.wait(0.45) end -- Reaprender Golpes
+	local reap = menu and menu:FindFirstChild("Reaprender")
+	local reapPr = reap and reap:FindFirstChild("Prancha")
+	local equip = reapPr and reapPr:FindFirstChild("Equipados")
+	local linhas = equip and equip:FindFirstChild("Linhas")
+	local eBtns = buttons(linhas, "Botao", 40)
+	local aprend = reapPr and reapPr:FindFirstChild("Aprendidos")
+	local lista = aprend and (aprend:FindFirstChild("inset") and aprend.inset:FindFirstChild("Lista") or aprend:FindFirstChild("Lista"))
+	local aBtns = buttons(lista, "Botao", 40)
+	if aBtns[learnedIndex] then click(aBtns[learnedIndex]); task.wait(0.25) end
+	if eBtns[equippedSlot] then click(eBtns[equippedSlot]); task.wait(0.25) end
+	-- fechar reaprender + resumo
+	local closeR = aprend and aprend:FindFirstChild("Fechar")
+	if closeR and visible(closeR) then click(closeR); task.wait(0.2) end
+	local closeS = conteudo and conteudo:FindFirstChild("Fechar")
+	if closeS and visible(closeS) then click(closeS); task.wait(0.2) end
+	return true, "swap ok"
+end
+
 ---------------------------------------------------------------- auto farm itachi (wild)
 local ITACHI_MAP, ITACHI_X, ITACHI_Y, ITACHI_DIR = "route07", 10, 12, "down"
 local itachiStatus = "Off"
@@ -1118,18 +1205,22 @@ task.spawn(function()
 			itachiStatus = "Em batalha"
 			task.wait(0.5)
 		elseif needPPHeal then
-			itachiStatus = "Sem PP: curando no Center..."
-			local okH = pcall(healNow, false)
-			if not okH then
-				-- fallback direto
-				pcall(function()
-					local c = nearestCenter()
-					if c then tpTo(c[2], c[3], c[4], c[5]) end
-				end)
+			itachiStatus = "Sem PP: recuperando..."
+			if Config.PPHealMode == "SwapMoves" then
+				local okS, why = pcall(swapMoveByIndex, Config.PPPartySlot or 1, Config.PPEquipSlot or 2, Config.PPLearnedRow or 1, Config.PPLearnedCol or 2)
+				if not okS then warn("[PP] swap falhou: " .. tostring(why)) end
+				task.wait(0.5)
+			else
+				local okH = pcall(healNow, false)
+				if not okH then
+					pcall(function()
+						local c = nearestCenter()
+						if c then tpTo(c[2], c[3], c[4], c[5]) end
+					end)
+				end
+				local t0 = os.clock()
+				while alive and healing and os.clock() - t0 < 25 do task.wait(0.3) end
 			end
-			-- espera cura terminar
-			local t0 = os.clock()
-			while alive and healing and os.clock() - t0 < 25 do task.wait(0.3) end
 			needPPHeal = false
 			task.wait(0.5)
 		else
@@ -3374,8 +3465,44 @@ battleSection:AddToggle("AutoFarmItachi", {
 	Config.AutoFarmItachi = value
 	saveConfig()
 end)
+battleSection:AddDropdown("PPHealMode", {
+	Title = "Sem PP (Gojo)",
+	Description = "HealCenter = foge e cura no Center (seguro). SwapMoves = troca golpe pela UI (Gojo slot 1).",
+	Values = { "HealCenter", "SwapMoves" },
+	Default = Saved.PPHealMode or "HealCenter",
+}):OnChanged(function(value)
+	Config.PPHealMode = value
+	saveConfig()
+end)
+battleSection:AddDropdown("PPEquipSlot", {
+	Title = "Slot equipado (swap)",
+	Description = "Qual slot do Gojo (1-4, de cima pra baixo) será trocado",
+	Values = { "1", "2", "3", "4" },
+	Default = tostring(Saved.PPEquipSlot or 2),
+}):OnChanged(function(value)
+	Config.PPEquipSlot = tonumber(value) or 2
+	saveConfig()
+end)
+battleSection:AddDropdown("PPLearnedRow", {
+	Title = "Aprendido: linha",
+	Description = "Linha do golpe aprendido (1=topo).",
+	Values = { "1","2","3","4","5","6","7","8" },
+	Default = tostring(Saved.PPLearnedRow or 1),
+}):OnChanged(function(value)
+	Config.PPLearnedRow = tonumber(value) or 1
+	saveConfig()
+end)
+battleSection:AddDropdown("PPLearnedCol", {
+	Title = "Aprendido: coluna",
+	Description = "1=esquerda, 2=direita",
+	Values = { "1", "2" },
+	Default = tostring(Saved.PPLearnedCol or 2),
+}):OnChanged(function(value)
+	Config.PPLearnedCol = tonumber(value) or 2
+	saveConfig()
+end)
 liveParagraph(battleSection:AddParagraph({ Title = "Itachi farm", Content = "-" }), function()
-	return itachiStatus
+	return itachiStatus .. " | PP: " .. tostring(Config.PPHealMode)
 end, 1)
 battleSection:AddDropdown("MoveSlot", {
 	Title = "Move",
