@@ -90,7 +90,16 @@ if not GameFolder or not GameFolder:WaitForChild("Client", 20) or not GameFolder
 	return
 end
 
-local WEBHOOK_URL = type(genv.AnimemonWebhook)=="string" and genv.AnimemonWebhook:match("^%s*(.-)%s*$") or ""
+local function normalizeWebhookUrl(v)
+	if type(v) ~= "string" then return "" end
+	v = v:match("^%s*(.-)%s*$") or ""
+	v = v:gsub("[\r\n\t]", "")
+	if v == "" or v == "YOUR_WEBHOOK_URL" then return "" end
+	-- aceita links completos do Discord webhook
+	if not v:match("^https?://") then return "" end
+	return v
+end
+local WEBHOOK_URL = normalizeWebhookUrl(genv.AnimemonWebhook)
 local FLUENT_URL = "https://raw.githubusercontent.com/oneTime999/PcdFnlBossUI/main/main.lua"
 local CONFIG_FILE = "SlowHub_Animemon.json"
 local SCRIPT_URL = "https://raw.githubusercontent.com/oneTime999/Animemon/main/SlowHub.lua"
@@ -684,15 +693,32 @@ end
 -- REPORT END
 -- DELIVERY BEGIN
 local delivery = {queue={}, sent=0, failed=0, skipped=0, cooldown=0, recent={}, kind="Info"}
-if WEBHOOK_URL=="" or WEBHOOK_URL=="YOUR_WEBHOOK_URL" then
-	WEBHOOK_URL=""
+local function setWebhookUrl(url, announce)
+	WEBHOOK_URL = normalizeWebhookUrl(url)
+	if WEBHOOK_URL ~= "" then
+		genv.AnimemonWebhook = WEBHOOK_URL
+	end
+	delivery.blocked = (WEBHOOK_URL == "") or (type(httpRequest)~="function")
+	delivery.kind = (type(httpRequest)~="function") and "Warning" or ((WEBHOOK_URL ~= "") and "Success" or "Warning")
+	delivery.cooldown = 0
+	delivery.queue = {}
+	delivery.running = false
+	if type(httpRequest)~="function" then
+		lastWebhook = "HTTP indisponível neste executor (sem request/http_request)."
+	elseif WEBHOOK_URL == "" then
+		lastWebhook = "Cole um link de webhook (Discord) e clique Aplicar."
+	else
+		lastWebhook = announce or "Webhook pronto. Use 'Send report now' para testar."
+	end
+end
+if WEBHOOK_URL == "" then
 	delivery.blocked=true
 	delivery.kind="Warning"
-	lastWebhook="Set AnimemonWebhook in your local loader and reload."
+	lastWebhook="Cole um link de webhook (Discord) e clique Aplicar."
 elseif type(httpRequest)~="function" then
 	delivery.blocked=true
 	delivery.kind="Warning"
-	lastWebhook="HTTP unavailable"
+	lastWebhook="HTTP indisponível neste executor (sem request/http_request)."
 end
 
 -- Do not keep posting to a missing destination, including reports already queued.
@@ -704,7 +730,7 @@ function delivery.notFound()
 	delivery.skipped=delivery.skipped+#delivery.queue
 	delivery.queue={}
 	WEBHOOK_URL=""
-	lastWebhook="HTTP 404 · Destination not found. Reports paused. Update AnimemonWebhook in your local loader and reload."
+	lastWebhook="HTTP 404 · webhook não encontrado. Cole um link novo e clique Aplicar."
 end
 function delivery.result(response)
 	if type(response)~="table" then return nil end
@@ -723,6 +749,12 @@ function delivery.enabled(item)
 end
 function delivery.send(item)
 	if not delivery.enabled(item) then return end
+	if WEBHOOK_URL == "" then
+		delivery.blocked=true
+		delivery.kind="Warning"
+		lastWebhook="Cole um link de webhook (Discord) e clique Aplicar."
+		return
+	end
 	local payload=reportBody(item.title,item.color,item.warning)
 	for attempt=1,2 do
 		while delivery.enabled(item) and os.clock()<delivery.cooldown do
@@ -772,6 +804,21 @@ function delivery.send(item)
 end
 local function sendWebhook(title,color,warning,manual)
 	if not alive or not (manual or Config.WebhookEnabled) then return end
+	if type(httpRequest)~="function" then
+		delivery.blocked=true
+		delivery.kind="Warning"
+		lastWebhook="HTTP indisponível neste executor (sem request/http_request)."
+		return
+	end
+	if WEBHOOK_URL == "" then
+		delivery.blocked=true
+		delivery.kind="Warning"
+		lastWebhook="Cole um link de webhook (Discord) e clique Aplicar."
+		return
+	end
+	if delivery.blocked and WEBHOOK_URL ~= "" and type(httpRequest)=="function" then
+		delivery.blocked=false
+	end
 	if delivery.blocked then return end
 	local now=os.clock()
 	for key,expires in pairs(delivery.recent) do if expires<=now then delivery.recent[key]=nil end end
@@ -4184,6 +4231,42 @@ local hookSection = hookTab:AddSection("Discord")
 do
 	local statusOptions={Title="Delivery",Content=lastWebhook,Kind=delivery.kind}
 	local status=hookSection.AddStatus and hookSection:AddStatus(statusOptions) or hookSection:AddParagraph(statusOptions)
+	local webhookInput = hookSection:AddInput("WebhookURL", {
+		Title = "Webhook URL",
+		Description = "Cole o link do Discord aqui (https://discord.com/api/webhooks/...)",
+		Default = WEBHOOK_URL,
+		Placeholder = "https://discord.com/api/webhooks/...",
+		Numeric = false,
+		Finished = true,
+		Callback = function(value)
+			setWebhookUrl(value, "Webhook aplicado. Use 'Send report now' para testar.")
+			if WEBHOOK_URL ~= "" then
+				pcall(saveConfig)
+			end
+		end,
+	})
+	hookSection:AddButton({
+		Title = "Aplicar webhook",
+		Callback = function()
+			local v = WEBHOOK_URL
+			pcall(function()
+				local opt = Fluent.Options and Fluent.Options.WebhookURL
+				if opt and opt.Value ~= nil then v = tostring(opt.Value) end
+			end)
+			setWebhookUrl(v, "Webhook aplicado. Use 'Send report now' para testar.")
+		end,
+	})
+	hookSection:AddButton({
+		Title = "Limpar webhook",
+		Callback = function()
+			genv.AnimemonWebhook = ""
+			setWebhookUrl("", "Webhook removido.")
+			pcall(function()
+				local opt = Fluent.Options and Fluent.Options.WebhookURL
+				if opt and opt.SetValue then opt:SetValue("") end
+			end)
+		end,
+	})
 	local send=hookSection:AddButton({
 		Title = "Send report now",
 		Disabled = delivery.blocked or delivery.running,
