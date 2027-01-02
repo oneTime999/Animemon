@@ -999,8 +999,11 @@ local function pickMove(mon, battle, foe)
 	local blocked = (battle and battle.blocked) or {}
 	local moves = (mon and mon.moves) or {}
 	local wanted = tonumber(Config.MoveSlot)
-	if wanted and usable(moves, blocked, wanted) then
-		return wanted
+	if wanted then
+		if usable(moves, blocked, wanted) then
+			return wanted
+		end
+		return nil -- slot fixo sem PP: não usa outros golpes; caller foge/cura/troca
 	end
 	local best, bestScore = nil, -math.huge
 	for slot = 1, 4 do
