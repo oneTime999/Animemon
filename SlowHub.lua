@@ -981,10 +981,11 @@ local function pickMove(mon, battle, foe)
 	if wanted and usable(moves, blocked, wanted) then
 		return wanted
 	end
-	local best, bestScore = nil, 0
+	local best, bestScore = nil, -math.huge
 	for slot = 1, 4 do
 		if usable(moves, blocked, slot) then
-			local score = moveScore(moves[slot].id, mon, foe)
+			local pp = tonumber(moves[slot].pp) or 0
+			local score = moveScore(moves[slot].id, mon, foe) + (pp * 0.01)
 			if score > bestScore then
 				best, bestScore = slot, score
 			end
@@ -1064,6 +1065,9 @@ if type(BattleUI) == "table" then
 			if slot then
 				return { kind = "fight", slot = slot }
 			end
+			-- sem PP em nenhum golpe: foge para não usar Struggle/Esforço Final
+			battleStats.fled = battleStats.fled + 1
+			return { kind = "run" }
 		end
 		return originalChoose(self, mon, bag, battle, ...)
 	end
