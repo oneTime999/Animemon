@@ -930,9 +930,21 @@ local function foeOf(battle)
 	return party[idx] or party[1]
 end
 
+local function isSpecialFoe(foe)
+	if not foe then return false end
+	local shiny = foe.shiny and foe.shiny ~= 0 and foe.shiny ~= false
+	local rainbow = foe.rainbow and foe.rainbow ~= 0 and foe.rainbow ~= false
+	local diamond = foe.diamond and foe.diamond ~= 0 and foe.diamond ~= false
+	local crystal = foe.crystal and foe.crystal ~= 0 and foe.crystal ~= false
+	return shiny or rainbow or diamond or crystal
+end
+
 local function shouldCatch(foe)
 	if not foe then
 		return false
+	end
+	if isSpecialFoe(foe) then
+		return true
 	end
 	local rules = Config.CatchIf or {}
 	if rules[tostring(foe.species)] then
@@ -963,15 +975,19 @@ local function shouldFlee(foe)
 	return false
 end
 
-local function pickOrb(bag)
-	if bag and (tonumber(bag[Config.Orb]) or 0) > 0 then
-		return Config.Orb
+local function pickOrb(bag, allowSupreme)
+	local preferred = Config.Orb
+	if bag and (tonumber(bag[preferred]) or 0) > 0 and not (preferred == "orbe_suprema" and not allowSupreme) then
+		return preferred
 	end
-	-- fallback only to common orbs; Supreme/Commemorative are used only if picked
-	for _, id in ipairs({ "orbe", "orbe_ninja", "orbe_haki", "orbe_glicinia" }) do
+	-- fallback só orbes comuns; Suprema só quando explicitamente permitida (kill/farm)
+	for _, id in ipairs({ "orbe", "orbe_ninja", "orbe_haki", "orbe_glicinia", "orbe_comemorativa" }) do
 		if bag and (tonumber(bag[id]) or 0) > 0 then
 			return id
 		end
+	end
+	if allowSupreme and bag and (tonumber(bag["orbe_suprema"]) or 0) > 0 then
+		return "orbe_suprema"
 	end
 end
 
@@ -1006,12 +1022,33 @@ local function pickMove(mon, battle, foe)
 	end
 end
 
--- skip wild battle text: tap the dialog area quickly (never during raids: raid buttons sit there)
+-- skip wild battle text + auto box-full prompt: quando equipe cheia, manda pra Caixa (igual print)
 task.spawn(function()
 	while alive do
-		if (Config.AutoBattle or Config.AutoAlpha) and inBattle() and not raid.on and not Config.AutoGyomei then
-			tapScreen(0.5, 0.82)
-			task.wait(0.12)
+		local did = false
+		if (Config.AutoBattle or Config.AutoAlpha or Config.AutoFarmItachi) and not raid.on and not Config.AutoGyomei then
+			pcall(function()
+				local root = LocalPlayer:FindFirstChild("PlayerGui")
+				local gui = root and root:FindFirstChild("AventuraAnimeGui")
+				local dialog = gui and gui:FindFirstChild("Canvas") and gui.Canvas:FindFirstChild("Dialog")
+				local box = dialog and dialog:FindFirstChild("Caixa")
+				if box and box.Visible then
+					local best
+					for _,b in ipairs(box:GetDescendants()) do
+						if b:IsA("GuiButton") and b.Visible and b.AbsoluteSize.X > 10 then
+							best = b
+							-- preferir botão "Caixa/Box" se tiver texto/descendants (fallback: primeiro)
+						end
+					end
+					if best then
+						pcall(function() if typeof(firesignal)=="function" and best.Activated then firesignal(best.Activated) end end)
+						pcall(function() best:Activate() end)
+						did = true
+					end
+				end
+			end)
+			if inBattle() and not did then tapScreen(0.5, 0.82) end
+			task.wait(inBattle() and 0.12 or 0.35)
 		else
 			task.wait(0.5)
 		end
@@ -1030,19 +1067,25 @@ if type(BattleUI) == "table" then
 	BattleUI.ChooseAction = function(self, mon, bag, battle, ...)
 		if alive and battle and battle.wild and Config.ShinyAlert and not shinySeen[battle] then
 			local foe = foeOf(battle)
-			if foe and foe.shiny and foe.shiny ~= 0 and foe.shiny ~= false then
+			if foe and (isSpecialFoe(foe) or (foe.alpha and foe.alpha ~= 0 and foe.alpha ~= false)) then
+				local tag = (foe.shiny and foe.shiny ~= 0 and foe.shiny ~= false and "Shiny")
+					or (foe.rainbow and foe.rainbow ~= 0 and foe.rainbow ~= false and "Rainbow")
+					or (foe.diamond and foe.diamond ~= 0 and foe.diamond ~= false and "Diamond")
+					or (foe.crystal and foe.crystal ~= 0 and foe.crystal ~= false and "Crystal")
+					or "Special"
 				shinySeen[battle] = true
 				local name = speciesName(foe.species)
-				notify("✨ Shiny!", "Shiny " .. name .. " in this battle")
+				notify("✨ " .. tag .. "!", tag .. " " .. name .. " in this battle")
 				if Config.WebhookEnabled and Config.WebhookAlerts then
-					task.spawn(sendWebhook, "✨ Shiny " .. name .. " appeared", 16776960)
+					task.spawn(sendWebhook, "✨ " .. tag .. " " .. name .. " appeared", 16776960)
 				end
 			end
 		end
 		if alive and battle and battle.wild and (Config.AutoBattle or Config.AutoAlpha) then
 			local foe = foeOf(battle)
 			local foeId = string.lower(tostring((foe and (foe.species or foe.id or foe.name)) or ""))
-			if Config.OnlyItachi and Config.AutoBattle and foeId ~= "itachi" then
+			local special = isSpecialFoe(foe)
+			if Config.OnlyItachi and Config.AutoBattle and foeId ~= "itachi" and not special then
 				battleStats.fled = battleStats.fled + 1
 				return { kind = "run" }
 			end
@@ -1050,19 +1093,27 @@ if type(BattleUI) == "table" then
 				if foe and foe.alpha then
 					alphaBattle = true
 					alphaFoe = speciesName(foe.species)
-				elseif Config.AlphaFleeOthers and not shouldCatch(foe) then
+				elseif Config.AlphaFleeOthers and not shouldCatch(foe) and not special then
 					battleStats.fled = battleStats.fled + 1
 					return { kind = "run" }
 				end
 			end
 			if shouldCatch(foe) then
-				local orb = pickOrb(bag)
+				local orb = pickOrb(bag, Config.OnlyItachi and foeId == "itachi")
 				if orb then
 					battleStats.threw = true
-					battleStats.lastFoe = tostring(foe.species) .. (foe.held and (" holding " .. tostring(foe.held)) or "")
+					battleStats.lastFoe = tostring(foe.species) .. (foe.held and (" holding " .. tostring(foe.held)) or "") .. (special and " [SPECIAL]" or "")
 					return { kind = "item", item = orb }
 				end
-			elseif shouldFlee(foe) and not (foe and foe.alpha and Config.AutoAlpha) then
+				-- especial/itachi sem orbe comum: nunca fugir; mata se não sobrou nada além da suprema (ou nenhuma)
+				if special or (Config.OnlyItachi and foeId == "itachi") then
+					local slot = pickMove(mon, battle, foe)
+					if slot then return { kind = "fight", slot = slot } end
+					battleStats.fled = battleStats.fled + 1
+					needPPHeal = true
+					return { kind = "run" }
+				end
+			elseif shouldFlee(foe) and not (foe and foe.alpha and Config.AutoAlpha) and not special then
 				battleStats.fled = battleStats.fled + 1
 				return { kind = "run" }
 			end
@@ -1190,9 +1241,57 @@ local function swapMoveByIndex(partySlot, equippedSlot, learnedRow, learnedCol)
 end
 
 ---------------------------------------------------------------- auto farm itachi (wild)
-local ITACHI_MAP, ITACHI_X, ITACHI_Y, ITACHI_DIR = "route07", 10, 12, "down"
+local ITACHI_MAP, ITACHI_X, ITACHI_Y, ITACHI_DIR = "route07", 14, 12, "down"
+local ITACHI_SPOT = { map = ITACHI_MAP, x1 = 10, y1 = 8, x2 = 18, y2 = 18, cx = 14, cy = 12 }
 local itachiStatus = "Off"
 local needPPHeal = false
+local function itachiTiles()
+	if ITACHI_SPOT.tiles then return ITACHI_SPOT.tiles end
+	local list,set={},{}
+	for y=ITACHI_SPOT.y1,ITACHI_SPOT.y2 do
+		for x=ITACHI_SPOT.x1,ITACHI_SPOT.x2 do list[#list+1]={x,y} set[x..","..y]=true end
+	end
+	ITACHI_SPOT.tiles,ITACHI_SPOT.tileSet=list,set
+	return list
+end
+local function itachiPath(sx,sy,tx,ty)
+	local set=ITACHI_SPOT.tileSet or (function() itachiTiles() return ITACHI_SPOT.tileSet end)()
+	local start,goal=sx..","..sy,tx..","..ty
+	if not set[start] or not set[goal] then return nil end
+	local prev,queue,head={[start]=false},{{sx,sy}},1
+	while head<=#queue do
+		local cur=queue[head]; head=head+1
+		local key=cur[1]..","..cur[2]
+		if key==goal then
+			local path={}
+			while prev[key] do local p=prev[key]; table.insert(path,1,{cur[1]-p[1],cur[2]-p[2]}); cur=p; key=p[1]..","..p[2] end
+			return path
+		end
+		for _,d in ipairs({{1,0},{-1,0},{0,1},{0,-1}}) do
+			local nx,ny=cur[1]+d[1],cur[2]+d[2]; local nk=nx..","..ny
+			if set[nk] and prev[nk]==nil then prev[nk]=cur; queue[#queue+1]={nx,ny} end
+		end
+	end
+	return nil
+end
+local function stepInItachiGrass()
+	itachiTiles()
+	local loc=location()
+	if not loc or not loc.x then task.wait(0.2) return end
+	local tiles=ITACHI_SPOT.tiles
+	local target=tiles[math.random(1,#tiles)]
+	local path=itachiPath(loc.x,loc.y,target[1],target[2])
+	if not path then
+		local dx,dy=target[1]-loc.x,target[2]-loc.y
+		if math.abs(dx)>=math.abs(dy) and dx~=0 then stepDir(dx,0) elseif dy~=0 then stepDir(0,dy) end
+		return
+	end
+	for _,d in ipairs(path) do
+		if not alive or not Config.AutoFarmItachi or inBattle() or Config.AutoAlpha or Config.AutoGyomei then return end
+		if not stepDir(d[1],d[2]) then return end
+	end
+	task.wait(0.03)
+end
 task.spawn(function()
 	while alive do
 		if not Config.AutoFarmItachi then
@@ -1229,28 +1328,19 @@ task.spawn(function()
 				itachiStatus = "Aguardando mapa..."
 				task.wait(0.5)
 			elseif loc.map ~= ITACHI_MAP then
-				itachiStatus = "Indo para Route 07 (Itachi 5%)..."
+				itachiStatus = "Indo para Route 07 (matinho do Itachi)..."
 				warpTo(ITACHI_MAP, ITACHI_X, ITACHI_Y, ITACHI_DIR)
 				task.wait(0.8)
 			else
 				local x, y = loc.x or ITACHI_X, loc.y or ITACHI_Y
-				local dir
-				if y <= 8 then dir = "down"
-				elseif y >= 18 then dir = "up"
-				elseif x <= 4 then dir = "right"
-				elseif x >= 18 then dir = "left"
+				if x < ITACHI_SPOT.x1-1 or x > ITACHI_SPOT.x2+1 or y < ITACHI_SPOT.y1-1 or y > ITACHI_SPOT.y2+1 then
+					itachiStatus = "Voltando pro matinho da Route 07..."
+					warpTo(ITACHI_MAP, ITACHI_X, ITACHI_Y, ITACHI_DIR)
+					task.wait(0.5)
 				else
-					dir = (math.random(1,2) == 1) and ((y >= 13) and "up" or "down") or ((x >= 11) and "left" or "right")
+					itachiStatus = ("Farm Itachi Route 07 (matinho) • (%s,%s)"):format(tostring(x), tostring(y))
+					stepInItachiGrass()
 				end
-				itachiStatus = ("Farm Itachi Route 07 • (%s,%s) %s"):format(tostring(x), tostring(y), dir)
-				if not stepDir((dir=="right" and 1) or (dir=="left" and -1) or 0, (dir=="down" and 1) or (dir=="up" and -1) or 0) then
-					task.wait(0.2)
-					local l2 = location()
-					if l2 and l2.map == ITACHI_MAP and l2.x == x and l2.y == y then
-						warpTo(ITACHI_MAP, ITACHI_X, ITACHI_Y, ITACHI_DIR)
-					end
-				end
-				task.wait(0.05)
 			end
 		end
 	end
@@ -3515,7 +3605,7 @@ battleSection:AddDropdown("MoveSlot", {
 end)
 battleSection:AddDropdown("Orb", {
 	Title = "Orb",
-	Description = "Falls back to a common orb if this one runs out (never Supreme/Commemorative)",
+	Description = "Usa orbe comum; nunca usa Suprema em especiais. No farm Itachi (kill), pode usar Suprema só se faltar as outras.",
 	Values = ORBS,
 	Default = Saved.Orb,
 }):OnChanged(function(value)
