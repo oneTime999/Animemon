@@ -124,7 +124,9 @@ local Config = {
 	No3D = false,
 	FpsCap = 30,
 	AutoReconnect = true,
-	AutoBattle = false,
+	AutoBattle = true,
+	OnlyKiba = true,
+	AutoFarmKiba = true,
 	MoveSlot = "Auto",
 	Orb = "orbe",
 	CatchIf = { pesos_treino = true },
@@ -1033,6 +1035,11 @@ if type(BattleUI) == "table" then
 		end
 		if alive and battle and battle.wild and (Config.AutoBattle or Config.AutoAlpha) then
 			local foe = foeOf(battle)
+			local foeId = string.lower(tostring((foe and (foe.species or foe.id or foe.name)) or ""))
+			if Config.OnlyKiba and Config.AutoBattle and foeId ~= "kiba" then
+				battleStats.fled = battleStats.fled + 1
+				return { kind = "run" }
+			end
 			if Config.AutoAlpha then
 				if foe and foe.alpha then
 					alphaBattle = true
@@ -1089,6 +1096,56 @@ if type(BattleUI) == "table" then
 		return originalFinish(self, result, ...)
 	end
 end
+
+---------------------------------------------------------------- auto farm kiba (wild)
+local KIBA_MAP, KIBA_X, KIBA_Y, KIBA_DIR = "usj_montanha", 7, 8, "down"
+local kibaStatus = "Off"
+task.spawn(function()
+	while alive do
+		if not Config.AutoFarmKiba then
+			kibaStatus = "Off"
+			task.wait(1)
+		elseif Config.AutoAlpha or Config.AutoGyomei then
+			kibaStatus = "Paused (Auto Alpha/Gyomei ligado)"
+			task.wait(1)
+		elseif inBattle() or raid.on then
+			kibaStatus = "Em batalha"
+			task.wait(0.5)
+		else
+			local loc = location()
+			if not loc then
+				kibaStatus = "Aguardando mapa..."
+				task.wait(0.5)
+			elseif loc.map ~= KIBA_MAP then
+				kibaStatus = "Indo para USJ Mountain (Kiba 40%)..."
+				warpTo(KIBA_MAP, KIBA_X, KIBA_Y, KIBA_DIR)
+				task.wait(0.8)
+			else
+				-- anda em zigue-zague no mato (x 3-10, y 6-11)
+				local x, y = loc.x or KIBA_X, loc.y or KIBA_Y
+				local dir
+				if y <= 6 then dir = "down"
+				elseif y >= 11 then dir = "up"
+				elseif x <= 3 then dir = "right"
+				elseif x >= 10 then dir = "left"
+				else
+					dir = (math.random(1,2) == 1) and ((y >= 9) and "up" or "down") or ((x >= 6) and "left" or "right")
+				end
+				kibaStatus = ("Farm Kiba USJ • (%s,%s) %s"):format(tostring(x), tostring(y), dir)
+				-- usa stepDir do hub (anda 1 tile)
+				if not stepDir((dir=="right" and 1) or (dir=="left" and -1) or 0, (dir=="down" and 1) or (dir=="up" and -1) or 0) then
+					-- fallback warp se travou
+					task.wait(0.2)
+					local l2 = location()
+					if l2 and l2.map == KIBA_MAP and l2.x == x and l2.y == y then
+						warpTo(KIBA_MAP, KIBA_X, KIBA_Y, KIBA_DIR)
+					end
+				end
+				task.wait(0.05)
+			end
+		end
+	end
+end)
 
 ---------------------------------------------------------------- auto alpha
 -- Goes to the grass of each picked Alpha, walks only inside it (if it leaves, it comes back),
@@ -3283,6 +3340,25 @@ battleSection:AddToggle("AutoBattle", {
 	Config.AutoBattle = value
 	saveConfig()
 end)
+battleSection:AddToggle("OnlyKiba", {
+	Title = "Only Kiba (flee others)",
+	Description = "In Auto Battle, runs from every wild Animon that is not Kiba",
+	Default = Saved.OnlyKiba,
+}):OnChanged(function(value)
+	Config.OnlyKiba = value
+	saveConfig()
+end)
+battleSection:AddToggle("AutoFarmKiba", {
+	Title = "Auto Farm Kiba (USJ Mountain)",
+	Description = "Warps to USJ Mountain Zone (40% Kiba) and walks in grass automatically",
+	Default = Saved.AutoFarmKiba,
+}):OnChanged(function(value)
+	Config.AutoFarmKiba = value
+	saveConfig()
+end)
+liveParagraph(battleSection:AddParagraph({ Title = "Kiba farm", Content = "-" }), function()
+	return kibaStatus
+end, 1)
 battleSection:AddDropdown("MoveSlot", {
 	Title = "Move",
 	Description = "Auto = strongest move against that Animon (power, accuracy, STAB, type)",
