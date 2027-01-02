@@ -125,8 +125,8 @@ local Config = {
 	FpsCap = 30,
 	AutoReconnect = true,
 	AutoBattle = true,
-	OnlyKiba = true,
-	AutoFarmKiba = true,
+	OnlyItachi = true,
+	AutoFarmItachi = true,
 	MoveSlot = "Auto",
 	Orb = "orbe",
 	CatchIf = { pesos_treino = true },
@@ -1036,7 +1036,7 @@ if type(BattleUI) == "table" then
 		if alive and battle and battle.wild and (Config.AutoBattle or Config.AutoAlpha) then
 			local foe = foeOf(battle)
 			local foeId = string.lower(tostring((foe and (foe.species or foe.id or foe.name)) or ""))
-			if Config.OnlyKiba and Config.AutoBattle and foeId ~= "kiba" then
+			if Config.OnlyItachi and Config.AutoBattle and foeId ~= "itachi" then
 				battleStats.fled = battleStats.fled + 1
 				return { kind = "run" }
 			end
@@ -1097,48 +1097,45 @@ if type(BattleUI) == "table" then
 	end
 end
 
----------------------------------------------------------------- auto farm kiba (wild)
-local KIBA_MAP, KIBA_X, KIBA_Y, KIBA_DIR = "usj_montanha", 7, 8, "down"
-local kibaStatus = "Off"
+---------------------------------------------------------------- auto farm itachi (wild)
+local ITACHI_MAP, ITACHI_X, ITACHI_Y, ITACHI_DIR = "route07", 10, 12, "down"
+local itachiStatus = "Off"
 task.spawn(function()
 	while alive do
-		if not Config.AutoFarmKiba then
-			kibaStatus = "Off"
+		if not Config.AutoFarmItachi then
+			itachiStatus = "Off"
 			task.wait(1)
 		elseif Config.AutoAlpha or Config.AutoGyomei then
-			kibaStatus = "Paused (Auto Alpha/Gyomei ligado)"
+			itachiStatus = "Paused (Auto Alpha/Gyomei ligado)"
 			task.wait(1)
 		elseif inBattle() or raid.on then
-			kibaStatus = "Em batalha"
+			itachiStatus = "Em batalha"
 			task.wait(0.5)
 		else
 			local loc = location()
 			if not loc then
-				kibaStatus = "Aguardando mapa..."
+				itachiStatus = "Aguardando mapa..."
 				task.wait(0.5)
-			elseif loc.map ~= KIBA_MAP then
-				kibaStatus = "Indo para USJ Mountain (Kiba 40%)..."
-				warpTo(KIBA_MAP, KIBA_X, KIBA_Y, KIBA_DIR)
+			elseif loc.map ~= ITACHI_MAP then
+				itachiStatus = "Indo para Route 07 (Itachi 5%)..."
+				warpTo(ITACHI_MAP, ITACHI_X, ITACHI_Y, ITACHI_DIR)
 				task.wait(0.8)
 			else
-				-- anda em zigue-zague no mato (x 3-10, y 6-11)
-				local x, y = loc.x or KIBA_X, loc.y or KIBA_Y
+				local x, y = loc.x or ITACHI_X, loc.y or ITACHI_Y
 				local dir
-				if y <= 6 then dir = "down"
-				elseif y >= 11 then dir = "up"
-				elseif x <= 3 then dir = "right"
-				elseif x >= 10 then dir = "left"
+				if y <= 8 then dir = "down"
+				elseif y >= 18 then dir = "up"
+				elseif x <= 4 then dir = "right"
+				elseif x >= 18 then dir = "left"
 				else
-					dir = (math.random(1,2) == 1) and ((y >= 9) and "up" or "down") or ((x >= 6) and "left" or "right")
+					dir = (math.random(1,2) == 1) and ((y >= 13) and "up" or "down") or ((x >= 11) and "left" or "right")
 				end
-				kibaStatus = ("Farm Kiba USJ • (%s,%s) %s"):format(tostring(x), tostring(y), dir)
-				-- usa stepDir do hub (anda 1 tile)
+				itachiStatus = ("Farm Itachi Route 07 • (%s,%s) %s"):format(tostring(x), tostring(y), dir)
 				if not stepDir((dir=="right" and 1) or (dir=="left" and -1) or 0, (dir=="down" and 1) or (dir=="up" and -1) or 0) then
-					-- fallback warp se travou
 					task.wait(0.2)
 					local l2 = location()
-					if l2 and l2.map == KIBA_MAP and l2.x == x and l2.y == y then
-						warpTo(KIBA_MAP, KIBA_X, KIBA_Y, KIBA_DIR)
+					if l2 and l2.map == ITACHI_MAP and l2.x == x and l2.y == y then
+						warpTo(ITACHI_MAP, ITACHI_X, ITACHI_Y, ITACHI_DIR)
 					end
 				end
 				task.wait(0.05)
@@ -2315,7 +2312,7 @@ local TP = {
 		{ "Koby · Wisteria Forest · Lv 8", "route02", 11, 20, "down" },
 		{ "Gaara · Route 05 · Lv 14", "route05", 12, 16, "down" },
 		{ "Kisame · East Mangrove · Lv 20", "sab_mangue", 14, 16, "down" },
-		{ "Kiba · Beast Forest (South) · Lv 32", "mata_sul", 23, 37, "down" },
+		{ "Itachi · Route 07 · Lv 31-32", "route07", 10, 12, "down" },
 		{ "Bakugo · Hosu · Lv 33", "hosu", 38, 15, "down" },
 		{ "Greed · Kota's Cave B1F · Lv 34", "gruta_b1f", 6, 5, "down" },
 		{ "Hanami · Witches' Forest · Lv 36", "bosque_bruxas", 4, 26, "down" },
@@ -3340,24 +3337,24 @@ battleSection:AddToggle("AutoBattle", {
 	Config.AutoBattle = value
 	saveConfig()
 end)
-battleSection:AddToggle("OnlyKiba", {
-	Title = "Only Kiba (flee others)",
-	Description = "In Auto Battle, runs from every wild Animon that is not Kiba",
-	Default = Saved.OnlyKiba,
+battleSection:AddToggle("OnlyItachi", {
+	Title = "Only Itachi (flee others)",
+	Description = "In Auto Battle, runs from every wild Animon that is not Itachi",
+	Default = Saved.OnlyItachi,
 }):OnChanged(function(value)
-	Config.OnlyKiba = value
+	Config.OnlyItachi = value
 	saveConfig()
 end)
-battleSection:AddToggle("AutoFarmKiba", {
-	Title = "Auto Farm Kiba (USJ Mountain)",
-	Description = "Warps to USJ Mountain Zone (40% Kiba) and walks in grass automatically",
-	Default = Saved.AutoFarmKiba,
+battleSection:AddToggle("AutoFarmItachi", {
+	Title = "Auto Farm Itachi (Route 07)",
+	Description = "Warps to Route 07 (5% Itachi) and walks in grass automatically",
+	Default = Saved.AutoFarmItachi,
 }):OnChanged(function(value)
-	Config.AutoFarmKiba = value
+	Config.AutoFarmItachi = value
 	saveConfig()
 end)
-liveParagraph(battleSection:AddParagraph({ Title = "Kiba farm", Content = "-" }), function()
-	return kibaStatus
+liveParagraph(battleSection:AddParagraph({ Title = "Itachi farm", Content = "-" }), function()
+	return itachiStatus
 end, 1)
 battleSection:AddDropdown("MoveSlot", {
 	Title = "Move",
