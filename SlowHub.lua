@@ -1065,8 +1065,9 @@ if type(BattleUI) == "table" then
 			if slot then
 				return { kind = "fight", slot = slot }
 			end
-			-- sem PP em nenhum golpe: foge para não usar Struggle/Esforço Final
+			-- sem PP em nenhum golpe: foge e marca para curar no Center (evita Struggle)
 			battleStats.fled = battleStats.fled + 1
+			needPPHeal = true
 			return { kind = "run" }
 		end
 		return originalChoose(self, mon, bag, battle, ...)
@@ -1104,6 +1105,7 @@ end
 ---------------------------------------------------------------- auto farm itachi (wild)
 local ITACHI_MAP, ITACHI_X, ITACHI_Y, ITACHI_DIR = "route07", 10, 12, "down"
 local itachiStatus = "Off"
+local needPPHeal = false
 task.spawn(function()
 	while alive do
 		if not Config.AutoFarmItachi then
@@ -1114,6 +1116,21 @@ task.spawn(function()
 			task.wait(1)
 		elseif inBattle() or raid.on then
 			itachiStatus = "Em batalha"
+			task.wait(0.5)
+		elseif needPPHeal then
+			itachiStatus = "Sem PP: curando no Center..."
+			local okH = pcall(healNow, false)
+			if not okH then
+				-- fallback direto
+				pcall(function()
+					local c = nearestCenter()
+					if c then tpTo(c[2], c[3], c[4], c[5]) end
+				end)
+			end
+			-- espera cura terminar
+			local t0 = os.clock()
+			while alive and healing and os.clock() - t0 < 25 do task.wait(0.3) end
+			needPPHeal = false
 			task.wait(0.5)
 		else
 			local loc = location()
